@@ -632,6 +632,91 @@ function doPost(e) {
       });
     }
 
+    if (action === 'public_lookup') {
+      const numDoc = limpiarDigitos_(body.numero_documento);
+      if (!/^[0-9]{5,15}$/.test(numDoc)) {
+        return jsonResponse_({ ok: true, status: 200, found: false });
+      }
+      const sheet = obtenerHojaRegistro_();
+      const registros = leerRegistros_(sheet);
+      for (let i = 0; i < registros.length; i++) {
+        if (limpiarDigitos_(registros[i].numero_documento) === numDoc) {
+          const r = registros[i];
+          return jsonResponse_({
+            ok: true,
+            status: 200,
+            found: true,
+            record: {
+              id: r.id,
+              tipo_documento: r.tipo_documento,
+              numero_documento: r.numero_documento,
+              nombre_nino: r.nombre_nino,
+              fecha_nacimiento: r.fecha_nacimiento,
+              edad: r.edad,
+              sexo: r.sexo,
+              municipio: r.municipio,
+              barrio_vereda: r.barrio_vereda,
+              nombre_acudiente: r.nombre_acudiente,
+              telefono: r.telefono,
+              observaciones: r.observaciones,
+            },
+          });
+        }
+      }
+      return jsonResponse_({ ok: true, status: 200, found: false });
+    }
+
+    if (action === 'public_update') {
+      const id = String(body.id || '').trim();
+      if (!id) {
+        return jsonResponse_({ ok: false, status: 400, error: 'ID de registro requerido.' });
+      }
+
+      const val = validarRegistro_(body.data || {});
+      if (!val.ok) {
+        return jsonResponse_({ ok: false, status: 400, error: val.error, errors: val.errors });
+      }
+
+      lock.waitLock(15000);
+      const sheet = obtenerHojaRegistro_();
+      const registros = leerRegistros_(sheet);
+      let existingIdx = -1;
+      for (let i = 0; i < registros.length; i++) {
+        if (registros[i].id === id) {
+          existingIdx = i;
+          break;
+        }
+      }
+      if (existingIdx === -1) {
+        return jsonResponse_({ ok: false, status: 404, error: 'Registro no encontrado.' });
+      }
+      const existing = registros[existingIdx];
+
+      const dupMsg = buscarDuplicado_(registros, val.data, id);
+      if (dupMsg) {
+        return jsonResponse_({ ok: false, status: 409, error: dupMsg });
+      }
+
+      const updated = Object.assign(
+        {
+          id: existing.id,
+          fecha_registro: existing.fecha_registro,
+          estado_entrega: existing.estado_entrega,
+          fecha_entrega: existing.fecha_entrega,
+          responsable_entrega: existing.responsable_entrega,
+        },
+        val.data
+      );
+
+      sheet.getRange(existing.rowNumber, 1, 1, HEADERS.length).setValues([construirFila_(updated)]);
+      return jsonResponse_({
+        ok: true,
+        status: 200,
+        nombre_nino: updated.nombre_nino,
+        message: 'Los datos de ' + updated.nombre_nino + ' fueron actualizados correctamente.',
+      });
+    }
+
     // ------------------------------------------------------------------------
     // Acciones administrativas protegidas (requieren sesión HMAC o API_SECRET)
     // ------------------------------------------------------------------------

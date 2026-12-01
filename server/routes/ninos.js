@@ -69,6 +69,64 @@ function createNinosRouter(repo) {
     }
   });
 
+  // Consulta pública por número de documento exacto (para permitir modificar datos desde el formulario)
+  router.post('/ninos/lookup', async (req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const numDoc = String((req.body && req.body.numero_documento) || '').replace(/\D+/g, '');
+      if (!/^[0-9]{5,15}$/.test(numDoc) || typeof repo.findByDocumento !== 'function') {
+        return res.json({ ok: true, found: false });
+      }
+      const found = await repo.findByDocumento(numDoc);
+      if (!found) {
+        return res.json({ ok: true, found: false });
+      }
+      return res.json({
+        ok: true,
+        found: true,
+        record: {
+          id: found.id,
+          tipo_documento: found.tipo_documento,
+          numero_documento: found.numero_documento,
+          nombre_nino: found.nombre_nino,
+          fecha_nacimiento: found.fecha_nacimiento,
+          edad: found.edad,
+          sexo: found.sexo,
+          departamento: found.departamento,
+          municipio: found.municipio,
+          barrio_vereda: found.barrio_vereda,
+          nombre_acudiente: found.nombre_acudiente,
+          telefono: found.telefono,
+          observaciones: found.observaciones,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Actualización pública de un registro existente (conserva estado de entrega)
+  router.put('/ninos/public/:id', async (req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const validation = validateNinoInput(req.body);
+      if (!validation.valid) {
+        return res.status(400).json({
+          error: 'Por favor complete correctamente todos los campos obligatorios.',
+          errors: validation.errors,
+        });
+      }
+      const record = await repo.updateNino(req.params.id, validation.data);
+      return res.json({
+        ok: true,
+        nombre_nino: record.nombre_nino,
+        message: `Los datos de ${record.nombre_nino} fueron actualizados correctamente.`,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Todas las consultas, estadísticas, entrega, edición, eliminación y exportación son privadas
   router.get('/stats', requireAuth, async (req, res, next) => {
     try {

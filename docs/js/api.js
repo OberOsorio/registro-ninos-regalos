@@ -613,6 +613,53 @@
       });
     },
 
+    async lookupByDocumento(numeroDocumento) {
+      const clean = String(numeroDocumento || '').replace(/\D+/g, '');
+      if (!/^[0-9]{5,15}$/.test(clean)) {
+        return { ok: true, found: false };
+      }
+      if (useAppsScriptDirect) {
+        try {
+          const res = await appsScriptRequest(
+            'public_lookup',
+            { numero_documento: clean },
+            { includeToken: false }
+          );
+          if (res && res.found && res.record) {
+            await loadUbicacionesStatic();
+            res.record = enrichRecord(res.record);
+          }
+          return res || { ok: true, found: false };
+        } catch (err) {
+          // Degradación silenciosa si el Apps Script desplegado aún no se ha actualizado
+          return { ok: false, found: false, error: err && err.message };
+        }
+      }
+      try {
+        return await backendRequest('/api/ninos/lookup', {
+          method: 'POST',
+          body: JSON.stringify({ numero_documento: clean }),
+        });
+      } catch (err) {
+        return { ok: false, found: false, error: err && err.message };
+      }
+    },
+
+    async publicUpdateNino(id, payload) {
+      invalidateAppsScriptCache();
+      if (useAppsScriptDirect) {
+        return appsScriptRequest(
+          'public_update',
+          { id, data: payload },
+          { includeToken: false }
+        );
+      }
+      return backendRequest(`/api/ninos/public/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+
     async listNinos(filters = {}) {
       if (useAppsScriptDirect) {
         await loadUbicacionesStatic();

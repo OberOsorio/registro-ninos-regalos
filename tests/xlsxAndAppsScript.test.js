@@ -244,6 +244,40 @@ test('Apps Script Code.gs supports public registration, HMAC admin auth, deliver
   assert.equal(dup.ok, false);
   assert.equal(dup.status, 409);
 
+  // 2b. Public document lookup & inline public update
+  const lookupMiss = post({ action: 'public_lookup', numero_documento: '9999999999' });
+  assert.equal(lookupMiss.ok, true);
+  assert.equal(lookupMiss.found, false);
+
+  const lookupHit = post({ action: 'public_lookup', numero_documento: '1067888001' });
+  assert.equal(lookupHit.ok, true);
+  assert.equal(lookupHit.found, true);
+  assert.equal(lookupHit.record.nombre_nino, 'Sofía Hermana');
+  assert.equal(lookupHit.record.estado_entrega, undefined);
+
+  const pubUpd = post({
+    action: 'public_update',
+    id: lookupHit.record.id,
+    data: {
+      tipo_documento: 'RC',
+      numero_documento: '1067888001',
+      nombre_nino: 'Sofía Hermana',
+      edad: 4,
+      sexo: 'Niña',
+      municipio: 'Montería',
+      barrio_vereda: 'Barrio El Centro',
+      nombre_acudiente: 'Elena Madre',
+      telefono: '3101112233',
+      observaciones: 'Actualizado desde registro',
+    },
+  });
+  assert.equal(pubUpd.ok, true);
+  assert.equal(pubUpd.status, 200);
+
+  const lookupAfter = post({ action: 'public_lookup', numero_documento: '1067888001' });
+  assert.equal(lookupAfter.found, true);
+  assert.equal(lookupAfter.record.observaciones, 'Actualizado desde registro');
+
   // 3. Protected listing blocked without valid token
   const unauth = post({ action: 'list' });
   assert.equal(unauth.ok, false);

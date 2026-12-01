@@ -6,6 +6,8 @@
     barriosCatalog: {},
     barriosConfig: [],
     useBarrioDropdown: true,
+    editingId: null,
+    foundRecord: null,
   };
 
   const DEFAULT_DEPARTAMENTO = 'Córdoba';
@@ -18,6 +20,13 @@
     btnDismissSuccess: document.getElementById('btn-dismiss-success'),
     formAlert: document.getElementById('form-alert'),
     ninoForm: document.getElementById('nino-form'),
+
+    docLookupBanner: document.getElementById('doc-lookup-banner'),
+    docLookupIcon: document.getElementById('doc-lookup-icon'),
+    docLookupTitle: document.getElementById('doc-lookup-title'),
+    docLookupDesc: document.getElementById('doc-lookup-desc'),
+    btnDocModify: document.getElementById('btn-doc-modify'),
+    btnDocCancelEdit: document.getElementById('btn-doc-cancel-edit'),
 
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
@@ -36,6 +45,7 @@
     observaciones: document.getElementById('observaciones'),
 
     btnSubmitNino: document.getElementById('btn-submit-nino'),
+    btnSubmitLabel: document.getElementById('btn-submit-label'),
     btnLimpiarForm: document.getElementById('btn-limpiar-form'),
     toastContainer: document.getElementById('toast-container'),
   };
@@ -436,8 +446,12 @@
 
     let edadVal = '';
     if (!fechaNacimiento) {
-      errors.fecha_nacimiento = 'Seleccione la fecha de nacimiento para calcular la edad.';
-      setEdadDisplay('');
+      if (state.editingId && getEdadValue() !== '') {
+        edadVal = getEdadValue();
+      } else {
+        errors.fecha_nacimiento = 'Seleccione la fecha de nacimiento para calcular la edad.';
+        setEdadDisplay('');
+      }
     } else if (!api.isValidBirthDate(fechaNacimiento)) {
       errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
       setEdadDisplay('');
@@ -504,13 +518,161 @@
     return { payload, errors, isValid: Object.keys(errors).length === 0 };
   }
 
+  let docLookupTimer = null;
+  let docLookupSeq = 0;
+  let lastLookedUpDoc = '';
+
+  function hideDocLookupBanner() {
+    state.foundRecord = null;
+    if (!els.docLookupBanner) return;
+    els.docLookupBanner.classList.add('hidden');
+    els.docLookupBanner.classList.remove('is-editing');
+  }
+
+  function showDocFoundBanner(record) {
+    state.foundRecord = record;
+    if (!els.docLookupBanner) return;
+    const detalles = [
+      record.nombre_nino,
+      record.edad !== undefined && record.edad !== '' ? formatEdad(record.edad) : '',
+      record.municipio || '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    els.docLookupBanner.classList.remove('hidden', 'is-editing');
+    if (els.docLookupIcon) els.docLookupIcon.textContent = '📋';
+    if (els.docLookupTitle) els.docLookupTitle.textContent = 'Este documento ya está registrado';
+    if (els.docLookupDesc) {
+      els.docLookupDesc.textContent = `${detalles}. ¿Desea modificar sus datos?`;
+    }
+    if (els.btnDocModify) els.btnDocModify.classList.remove('hidden');
+    if (els.btnDocCancelEdit) els.btnDocCancelEdit.classList.add('hidden');
+  }
+
+  async function enterPublicEditMode(record) {
+    if (!record || !record.id) return;
+    clearErrors();
+    els.successBanner.classList.add('hidden');
+
+    state.editingId = record.id;
+    state.foundRecord = record;
+
+    els.tipoDocumento.value = record.tipo_documento || '';
+    els.numeroDocumento.value = record.numero_documento || '';
+    els.nombreNino.value = record.nombre_nino || '';
+    els.fechaNacimiento.value = record.fecha_nacimiento || '';
+    if (window.BirthDatePicker) {
+      window.BirthDatePicker.sync(els.fechaNacimiento);
+    }
+    if (record.fecha_nacimiento) {
+      syncAgeFromBirthDate();
+      if (getEdadValue() === '' && record.edad !== undefined && record.edad !== '') {
+        setEdadDisplay(record.edad);
+      }
+    } else if (record.edad !== undefined && record.edad !== '') {
+      setEdadDisplay(record.edad);
+    }
+
+    els.sexo.value = record.sexo || '';
+    els.departamento.value = DEFAULT_DEPARTAMENTO;
+    populateMunicipios(DEFAULT_DEPARTAMENTO);
+    if (record.municipio) {
+      els.municipio.value = record.municipio;
+    }
+
+    await refreshBarrios(record.barrio_vereda || '');
+    const { allNames } = buildBarrioGroups(els.municipio.value.trim());
+    if (state.useBarrioDropdown && allNames.includes(record.barrio_vereda)) {
+      barrioPicker.setValue(record.barrio_vereda);
+    } else if (record.barrio_vereda) {
+      setBarrioMode(false, record.barrio_vereda);
+    }
+
+    els.nombreAcudiente.value = record.nombre_acudiente || '';
+    els.telefono.value = record.telefono || '';
+    els.observaciones.value = record.observaciones || '';
+
+    if (els.docLookupBanner) {
+      els.docLookupBanner.classList.remove('hidden');
+      els.docLookupBanner.classList.add('is-editing');
+      if (els.docLookupIcon) els.docLookupIcon.textContent = '✏️';
+      if (els.docLookupTitle) {
+        els.docLookupTitle.textContent = `Modificando registro de ${record.nombre_nino}`;
+      }
+      if (els.docLookupDesc) {
+        els.docLookupDesc.textContent =
+          'Actualice los campos necesarios y presione «Guardar cambios».';
+      }
+      if (els.btnDocModify) els.btnDocModify.classList.add('hidden');
+      if (els.btnDocCancelEdit) els.btnDocCancelEdit.classList.remove('hidden');
+    }
+
+    if (els.btnSubmitLabel) els.btnSubmitLabel.textContent = 'Guardar cambios';
+    els.btnSubmitNino.classList.add('is-edit-mode');
+    els.nombreNino.focus();
+  }
+
   function resetForm() {
     clearErrors();
+    clearTimeout(docLookupTimer);
+    docLookupSeq += 1;
+    lastLookedUpDoc = '';
+    state.editingId = null;
+    hideDocLookupBanner();
+    if (els.btnSubmitLabel) els.btnSubmitLabel.textContent = 'Registrar niño';
+    els.btnSubmitNino.classList.remove('is-edit-mode');
     els.ninoForm.reset();
+    if (window.BirthDatePicker) {
+      window.BirthDatePicker.sync(els.fechaNacimiento);
+    }
     setEdadDisplay('');
     els.departamento.value = DEFAULT_DEPARTAMENTO;
     populateMunicipios(DEFAULT_DEPARTAMENTO);
     refreshBarrios();
+  }
+
+  async function runDocumentLookup(docNumber) {
+    const clean = String(docNumber || '').replace(/\D+/g, '');
+    if (state.editingId) return;
+    if (!/^[0-9]{5,15}$/.test(clean)) {
+      lastLookedUpDoc = '';
+      hideDocLookupBanner();
+      return;
+    }
+    if (clean === lastLookedUpDoc) return;
+    lastLookedUpDoc = clean;
+    const seq = ++docLookupSeq;
+
+    try {
+      const res = await api.lookupByDocumento(clean);
+      if (seq !== docLookupSeq || state.editingId) return;
+      if (els.numeroDocumento.value.replace(/\D+/g, '') !== clean) return;
+      if (res && res.found && res.record) {
+        showDocFoundBanner(res.record);
+      } else {
+        hideDocLookupBanner();
+      }
+    } catch {
+      // Consulta silenciosa: no interrumpir el registro si hay error temporal
+    }
+  }
+
+  function scheduleDocumentLookup() {
+    clearTimeout(docLookupTimer);
+    if (state.editingId) return;
+    const clean = els.numeroDocumento.value.replace(/\D+/g, '');
+    if (state.foundRecord && state.foundRecord.numero_documento !== clean) {
+      hideDocLookupBanner();
+    }
+    if (!/^[0-9]{5,15}$/.test(clean)) {
+      lastLookedUpDoc = '';
+      hideDocLookupBanner();
+      return;
+    }
+    docLookupTimer = setTimeout(() => {
+      runDocumentLookup(clean);
+    }, 500);
   }
 
   // Eventos
@@ -533,7 +695,29 @@
   els.numeroDocumento.addEventListener('input', () => {
     const clean = els.numeroDocumento.value.replace(/\D+/g, '');
     if (els.numeroDocumento.value !== clean) els.numeroDocumento.value = clean;
+    scheduleDocumentLookup();
   });
+
+  els.numeroDocumento.addEventListener('blur', () => {
+    clearTimeout(docLookupTimer);
+    runDocumentLookup(els.numeroDocumento.value);
+  });
+
+  if (els.btnDocModify) {
+    els.btnDocModify.addEventListener('click', () => {
+      if (state.foundRecord) {
+        enterPublicEditMode(state.foundRecord);
+      }
+    });
+  }
+
+  if (els.btnDocCancelEdit) {
+    els.btnDocCancelEdit.addEventListener('click', () => {
+      resetForm();
+      showToast('Edición cancelada. Formulario listo para un nuevo registro.', 'info');
+      els.tipoDocumento.focus();
+    });
+  }
 
   els.telefono.addEventListener('input', () => {
     const clean = els.telefono.value.replace(/\D+/g, '');
@@ -569,8 +753,12 @@
 
     isSubmitting = true;
     els.btnSubmitNino.disabled = true;
+    const isEditing = Boolean(state.editingId);
+    const currentEditingId = state.editingId;
     try {
-      const res = await api.createNino(payload);
+      const res = isEditing
+        ? await api.publicUpdateNino(currentEditingId, payload)
+        : await api.createNino(payload);
       // Confirmar únicamente cuando el backend y Google Sheets respondieron OK
       if (!res || res.ok !== true) {
         throw new Error('No se recibió confirmación del guardado en Google Sheets.');
@@ -578,7 +766,16 @@
       const registeredChildName = payload.nombre_nino;
       resetForm();
 
-      if (
+      if (isEditing) {
+        els.successBannerMsg.textContent =
+          res.message || `Los datos de ${registeredChildName} fueron actualizados correctamente.`;
+        els.successBanner.classList.remove('hidden');
+        els.successBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(
+          res.message || `Los datos de ${registeredChildName} fueron actualizados correctamente.`,
+          'success'
+        );
+      } else if (
         window.ChristmasCelebration &&
         typeof window.ChristmasCelebration.open === 'function'
       ) {

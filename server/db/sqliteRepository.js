@@ -309,6 +309,15 @@ function createSqliteRepository(dbPath) {
       return hydrateRow(stmt.get(id) || null);
     },
 
+    async findByDocumento(numeroDocumento) {
+      const clean = String(numeroDocumento || '').replace(/\D+/g, '');
+      if (!clean) return null;
+      const stmt = db.prepare(
+        `SELECT ${PUBLIC_COLUMNS} FROM ninos_navidad WHERE numero_documento = ? LIMIT 1`
+      );
+      return hydrateRow(stmt.get(clean) || null);
+    },
+
     async createNino(data) {
       const existingDoc = db
         .prepare('SELECT id FROM ninos_navidad WHERE clave_duplicado_doc = ? LIMIT 1')

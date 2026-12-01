@@ -3330,6 +3330,93 @@ body.christmas-fx-off .gold-star {
     min-width: 0;
     max-width: none;
   }
+
+  .doc-lookup-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .doc-lookup-actions {
+    justify-content: flex-end;
+  }
+}
+
+/* ============================================================================
+   Aviso inteligente de documento ya registrado (modificación desde registro)
+   ============================================================================ */
+.doc-lookup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid #f2cf84;
+  background: linear-gradient(135deg, #fffdf5 0%, #fef7e0 100%);
+  box-shadow: 0 8px 20px -12px rgba(180, 83, 9, 0.25);
+  animation: bpPanelIn 0.2s ease-out;
+}
+
+.doc-lookup-banner.is-editing {
+  border-color: #86efac;
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  box-shadow: 0 8px 20px -12px rgba(22, 101, 52, 0.25);
+}
+
+.doc-lookup-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.doc-lookup-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1px solid #f2cf84;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.doc-lookup-banner.is-editing .doc-lookup-icon {
+  border-color: #86efac;
+}
+
+.doc-lookup-text {
+  min-width: 0;
+}
+
+.doc-lookup-text strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #78350f;
+}
+
+.doc-lookup-banner.is-editing .doc-lookup-text strong {
+  color: #14532d;
+}
+
+.doc-lookup-text p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #92400e;
+}
+
+.doc-lookup-banner.is-editing .doc-lookup-text p {
+  color: #166534;
+}
+
+.doc-lookup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

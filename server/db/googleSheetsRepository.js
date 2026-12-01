@@ -543,6 +543,16 @@ function createGoogleSheetsRepository(options = {}) {
       return stripInternalFields(found || null);
     },
 
+    async findByDocumento(numeroDocumento) {
+      const clean = String(numeroDocumento || '').replace(/\D+/g, '');
+      if (!clean) return null;
+      const all = await readAllRegistros();
+      const found = all.find(
+        (r) => String(r.numero_documento || '').replace(/\D+/g, '') === clean
+      );
+      return stripInternalFields(found || null);
+    },
+
     async createNino(data) {
       return withLock(async () => {
         if (transport.kind === 'apps-script') {
