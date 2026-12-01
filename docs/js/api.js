@@ -19,17 +19,26 @@
     .replace(/\/+$/, '');
   const configuredAppsScriptUrl = String(cfg.APPS_SCRIPT_URL || '').trim();
 
+  const isLocalHost =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname === '::1';
+
   const isStaticHost =
-    window.location.protocol === 'file:' || window.location.hostname.endsWith('github.io');
+    window.location.protocol === 'file:' ||
+    window.location.hostname.endsWith('github.io') ||
+    window.location.hostname.endsWith('netlify.app') ||
+    window.location.hostname.endsWith('vercel.app') ||
+    window.location.hostname.endsWith('pages.dev');
 
   // Prioridad:
   // 1) Backend Node.js explícito (API_BASE_URL)
-  // 2) Modo directo con Google Apps Script (APPS_SCRIPT_URL) en GitHub Pages / hosting estático
-  // 3) Mismo origen Node.js (cuando corre directamente desde Express)
+  // 2) Modo directo con Google Apps Script (APPS_SCRIPT_URL) en cualquier dominio público o hosting estático
+  // 3) Mismo origen Node.js (cuando corre localmente desde Express)
   const useAppsScriptDirect =
     !configuredApiBase &&
     Boolean(configuredAppsScriptUrl) &&
-    (isStaticHost || cfg.FORCE_APPS_SCRIPT === true);
+    (!isLocalHost || cfg.FORCE_APPS_SCRIPT === true);
   const isUnconfiguredStaticHost = !configuredApiBase && !configuredAppsScriptUrl && isStaticHost;
 
   let ubicacionesCache = null;
