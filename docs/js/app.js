@@ -48,6 +48,7 @@
 
   const els = {
     // Topbar y vistas
+    adminTopbar: document.getElementById('admin-topbar'),
     dbProviderText: document.getElementById('db-provider-text'),
     btnToggleSnow: document.getElementById('btn-toggle-snow'),
     btnTogglePrivacy: document.getElementById('btn-toggle-privacy'),
@@ -794,14 +795,16 @@
     const filtersOn = hasActiveFilters();
     const { page, pageSize, totalItems } = state.pagination;
 
-    if (state.stats.total === 0) {
-      els.listadoCounter.textContent = '0 niños registrados todavía';
-    } else if (filtersOn) {
-      els.listadoCounter.textContent = `Mostrando ${totalItems} de ${state.stats.total} niños registrados (con filtros activos)`;
-    } else {
-      els.listadoCounter.textContent = `${state.stats.total} ${
-        state.stats.total === 1 ? 'niño registrado' : 'niños registrados'
-      } en Google Sheets`;
+    if (els.listadoCounter) {
+      if (state.stats.total === 0) {
+        els.listadoCounter.textContent = '0 niños registrados todavía';
+      } else if (filtersOn) {
+        els.listadoCounter.textContent = `Mostrando ${totalItems} de ${state.stats.total} niños registrados (con filtros activos)`;
+      } else {
+        els.listadoCounter.textContent = `${state.stats.total} ${
+          state.stats.total === 1 ? 'niño registrado' : 'niños registrados'
+        }`;
+      }
     }
 
     if (state.registros.length === 0) {
@@ -1358,10 +1361,11 @@
     lastRenderSignature = '';
     state.session = null;
     els.appView.classList.add('hidden');
+    if (els.adminTopbar) els.adminTopbar.classList.add('hidden');
     els.btnLogout.classList.add('hidden');
-    els.btnTogglePrivacy.classList.add('hidden');
+    if (els.btnTogglePrivacy) els.btnTogglePrivacy.classList.add('hidden');
     els.authView.classList.remove('hidden');
-    els.dbProviderText.textContent = 'Acceso privado';
+    if (els.dbProviderText) els.dbProviderText.textContent = 'Acceso privado';
     els.loginError.classList.add('hidden');
     els.loginUsuario.focus();
   }
@@ -1370,16 +1374,19 @@
     state.session = sessionData;
     els.authView.classList.add('hidden');
     els.appView.classList.remove('hidden');
+    if (els.adminTopbar) els.adminTopbar.classList.remove('hidden');
     els.btnLogout.classList.remove('hidden');
-    els.btnTogglePrivacy.classList.remove('hidden');
+    if (els.btnTogglePrivacy) els.btnTogglePrivacy.classList.remove('hidden');
 
-    const providerLabel =
-      sessionData.provider === 'google-sheets'
-        ? 'Google Sheets (REGISTRO_NAVIDAD)'
-        : sessionData.provider === 'supabase'
-        ? 'Supabase (ninos_navidad)'
-        : 'SQLite local (ninos_navidad)';
-    els.dbProviderText.textContent = `Sesión: ${sessionData.user} · ${providerLabel}`;
+    if (els.dbProviderText) {
+      const providerLabel =
+        sessionData.provider === 'google-sheets'
+          ? 'Google Sheets (REGISTRO_NAVIDAD)'
+          : sessionData.provider === 'supabase'
+          ? 'Supabase (ninos_navidad)'
+          : 'SQLite local (ninos_navidad)';
+      els.dbProviderText.textContent = `Sesión: ${sessionData.user} · ${providerLabel}`;
+    }
     els.registroSection.classList.add('hidden');
 
     await loadRegistros({ forceRefresh: true });
@@ -1403,13 +1410,17 @@
     });
   }
 
-  els.btnTogglePrivacy.addEventListener('click', () => {
-    state.privacyMode = !state.privacyMode;
-    els.btnTogglePrivacy.setAttribute('aria-pressed', String(state.privacyMode));
-    els.btnTogglePrivacy.classList.toggle('is-active-privacy', state.privacyMode);
-    els.privacyBtnLabel.textContent = state.privacyMode ? 'Privacidad activa' : 'Modo privacidad';
-    renderTable(state.registros);
-  });
+  if (els.btnTogglePrivacy) {
+    els.btnTogglePrivacy.addEventListener('click', () => {
+      state.privacyMode = !state.privacyMode;
+      els.btnTogglePrivacy.setAttribute('aria-pressed', String(state.privacyMode));
+      els.btnTogglePrivacy.classList.toggle('is-active-privacy', state.privacyMode);
+      if (els.privacyBtnLabel) {
+        els.privacyBtnLabel.textContent = state.privacyMode ? 'Privacidad activa' : 'Modo privacidad';
+      }
+      renderTable(state.registros);
+    });
+  }
 
   els.btnTogglePass.addEventListener('click', () => {
     const isPwd = els.loginClave.type === 'password';
