@@ -3,31 +3,47 @@
  *
  * REGLAS DE INTEGRIDAD Y SEGURIDAD:
  * - Todo registro, consulta, edición, control de entrega y eliminación se ejecuta
- *   exclusivamente contra el backend Node.js autorizado conectado a Google Sheets.
+ *   exclusivamente contra Google Sheets (ya sea mediante el backend Node.js o
+ *   mediante Google Apps Script autorizado en APPS_SCRIPT_URL).
  * - NUNCA utiliza localStorage como base de datos de producción.
  * - NUNCA valida credenciales en el navegador ni almacena claves privadas.
- * - Si el servidor o Google Sheets no están disponibles, informa un error claro
- *   y nunca simula una confirmación exitosa.
+ * - Si Google Sheets no está conectado o responde con error, informa un mensaje
+ *   claro y nunca simula una confirmación exitosa.
  */
 (function () {
   const SESSION_TOKEN_KEY = 'rnav_bearer_token_v1';
-  const configuredBase = String(
-    (window.NAVIDAD_CONFIG && window.NAVIDAD_CONFIG.API_BASE_URL) || ''
-  )
+
+  const cfg = window.NAVIDAD_CONFIG || {};
+  const configuredApiBase = String(cfg.API_BASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
+  const configuredAppsScriptUrl = String(cfg.APPS_SCRIPT_URL || '').trim();
 
-  const isStaticHostWithoutBackend =
-    !configuredBase &&
-    (window.location.protocol === 'file:' || window.location.hostname.endsWith('github.io'));
+  const isStaticHost =
+    window.location.protocol === 'file:' || window.location.hostname.endsWith('github.io');
+
+  // Prioridad:
+  // 1) Backend Node.js explícito (API_BASE_URL)
+  // 2) Modo directo con Google Apps Script (APPS_SCRIPT_URL) cuando no hay API_BASE_URL
+  // 3) Mismo origen Node.js (cuando corre desde Express)
+  const useAppsScriptDirect = !configuredApiBase && Boolean(configuredAppsScriptUrl);
+  const isUnconfiguredStaticHost = !configuredApiBase && !configuredAppsScriptUrl && isStaticHost;
 
   let ubicacionesCache = null;
+  let municipioToDeptMap = null;
 
   function cleanText(value) {
     return String(value ?? '')
       .replace(/[\r\n\t]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function normalizeText(value) {
+    return cleanText(value)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
   }
 
   function isValidBirthDate(fechaStr) {
@@ -82,8 +98,8 @@
 
   function resolveApiUrl(endpointPath) {
     const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
-    if (configuredBase) {
-      return `${configuredBase}${cleanPath}`;
+    if (configuredApiBase) {
+      return `${configuredApiBase}${cleanPath}`;
     }
     return `.${cleanPath}`;
   }
@@ -99,18 +115,253 @@
     return str ? `?${str}` : '';
   }
 
-  function ensureBackendConfigured() {
-    if (isStaticHostWithoutBackend) {
+  function ensureConnectionConfigured() {
+    if (isUnconfiguredStaticHost) {
       throw makeHttpError(
-        'El servidor conectado a Google Sheets aún no está vinculado a esta página pública (configure API_BASE_URL en docs/js/config.js con la URL de su backend Node.js desplegado). No se guardó ningún registro.',
+        'Falta vincular la URL de Google Apps Script (APPS_SCRIPT_URL) o del servidor Node.js (API_BASE_URL) en docs/js/config.js para guardar directamente en Google Sheets. No se guardó ningún registro.',
         503,
         { code: 'BACKEND_NOT_CONFIGURED' }
       );
     }
   }
 
+  async function loadUbicacionesStatic() {
+    if (ubicacionesCache) return ubicacionesCache;
+    const res = await fetch('./data/colombia-ubicaciones.json');
+    if (!res.ok) throw new Error('No se pudieron cargar las ubicaciones de Colombia.');
+    ubicacionesCache = await res.json();
+
+    const map = new Map();
+    const cordoba = ubicacionesCache.find((u) => normalizeText(u.departamento) === 'cordoba');
+    if (cordoba) {
+      for (const m of cordoba.municipios) {
+        map.set(normalizeText(m), cordoba.departamento);
+      }
+    }
+    for (const item of ubicacionesCache) {
+      for (const m of item.municipios) {
+        const key = normalizeText(m);
+        if (!map.has(key)) map.set(key, item.departamento);
+      }
+    }
+    municipioToDeptMap = map;
+    return ubicacionesCache;
+  }
+
+  function inferDepartamento(municipio, explicitDept) {
+    if (explicitDept) return explicitDept;
+    if (!municipioToDeptMap) return 'Córdoba';
+    return municipioToDeptMap.get(normalizeText(municipio)) || 'Córdoba';
+  }
+
+  function enrichRecord(r) {
+    if (!r) return null;
+    return {
+      ...r,
+      departamento: inferDepartamento(r.municipio, r.departamento),
+      estado_entrega: normalizeText(r.estado_entrega) === 'entregado' ? 'Entregado' : 'Pendiente',
+      fecha_entrega: r.fecha_entrega || '',
+      responsable_entrega: r.responsable_entrega || '',
+    };
+  }
+
+  function computeStats(rows) {
+    let de0a5 = 0;
+    let de6a12 = 0;
+    let pendientes = 0;
+    let entregados = 0;
+    for (const r of rows) {
+      const edad = Number(r.edad);
+      if (edad >= 0 && edad <= 5) de0a5 += 1;
+      else if (edad >= 6 && edad <= 12) de6a12 += 1;
+
+      if (r.estado_entrega === 'Entregado') entregados += 1;
+      else pendientes += 1;
+    }
+    const total = rows.length;
+    return {
+      total,
+      de0a5,
+      de6a12,
+      pendientes,
+      entregados,
+      porcentajeEntregados: total > 0 ? Math.round((entregados / total) * 100) : 0,
+    };
+  }
+
+  function buildFilterOptions(rows) {
+    const deptSet = new Set();
+    const muniSet = new Set();
+    const barrioSet = new Set();
+    const munisByDept = new Map();
+
+    for (const r of rows) {
+      if (r.departamento) {
+        deptSet.add(r.departamento);
+        if (!munisByDept.has(r.departamento)) munisByDept.set(r.departamento, new Set());
+        if (r.municipio) munisByDept.get(r.departamento).add(r.municipio);
+      }
+      if (r.municipio) muniSet.add(r.municipio);
+      if (r.barrio_vereda) barrioSet.add(r.barrio_vereda);
+    }
+
+    const sortEs = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' });
+    const municipiosPorDepartamento = {};
+    for (const [dep, set] of munisByDept.entries()) {
+      municipiosPorDepartamento[dep] = Array.from(set).sort(sortEs);
+    }
+
+    return {
+      departamentos: Array.from(deptSet).sort(sortEs),
+      municipios: Array.from(muniSet).sort(sortEs),
+      municipiosPorDepartamento,
+      barrios: Array.from(barrioSet).sort(sortEs),
+    };
+  }
+
+  function applyFiltersAndSort(rows, filters = {}) {
+    let result = rows.slice();
+    const q = normalizeText(filters.search);
+    if (q) {
+      result = result.filter((r) => {
+        const hay = normalizeText(
+          `${r.nombre_nino} ${r.numero_documento} ${r.nombre_acudiente} ${r.barrio_vereda} ${r.municipio} ${r.telefono}`
+        );
+        return hay.includes(q);
+      });
+    }
+
+    const edadFilter = cleanText(filters.edad);
+    if (edadFilter === '0-5') {
+      result = result.filter((r) => r.edad >= 0 && r.edad <= 5);
+    } else if (edadFilter === '6-12') {
+      result = result.filter((r) => r.edad >= 6 && r.edad <= 12);
+    } else if (edadFilter !== '' && /^\d+$/.test(edadFilter)) {
+      const exact = Number(edadFilter);
+      result = result.filter((r) => Number(r.edad) === exact);
+    }
+
+    if (filters.sexo) {
+      const target = normalizeText(filters.sexo);
+      result = result.filter((r) => normalizeText(r.sexo) === target);
+    }
+    if (filters.departamento) {
+      const target = normalizeText(filters.departamento);
+      result = result.filter((r) => normalizeText(r.departamento) === target);
+    }
+    if (filters.municipio) {
+      const target = normalizeText(filters.municipio);
+      result = result.filter((r) => normalizeText(r.municipio) === target);
+    }
+    if (filters.barrio_vereda) {
+      const target = normalizeText(filters.barrio_vereda);
+      result = result.filter((r) => normalizeText(r.barrio_vereda) === target);
+    }
+    if (filters.estado_entrega) {
+      const target = normalizeText(filters.estado_entrega);
+      result = result.filter((r) => normalizeText(r.estado_entrega) === target);
+    }
+
+    const sort = cleanText(filters.sort || 'recientes');
+    if (sort === 'nombre_asc') {
+      result.sort((a, b) => a.nombre_nino.localeCompare(b.nombre_nino, 'es', { sensitivity: 'base' }));
+    } else if (sort === 'nombre_desc') {
+      result.sort((a, b) => b.nombre_nino.localeCompare(a.nombre_nino, 'es', { sensitivity: 'base' }));
+    } else if (sort === 'edad_asc') {
+      result.sort(
+        (a, b) =>
+          a.edad - b.edad || a.nombre_nino.localeCompare(b.nombre_nino, 'es', { sensitivity: 'base' })
+      );
+    } else if (sort === 'edad_desc') {
+      result.sort(
+        (a, b) =>
+          b.edad - a.edad || a.nombre_nino.localeCompare(b.nombre_nino, 'es', { sensitivity: 'base' })
+      );
+    } else {
+      result.sort((a, b) => String(b.fecha_registro || '').localeCompare(String(a.fecha_registro || '')));
+    }
+
+    return result;
+  }
+
+  function paginateRows(rows, pageRaw, pageSizeRaw) {
+    const totalItems = rows.length;
+    const pageSize = Math.min(Math.max(Number(pageSizeRaw) || 15, 1), 200);
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const page = Math.min(Math.max(Number(pageRaw) || 1, 1), totalPages);
+    const start = (page - 1) * pageSize;
+    return {
+      items: rows.slice(start, start + pageSize),
+      pagination: { page, pageSize, totalItems, totalPages },
+    };
+  }
+
+  /**
+   * Envía solicitud POST simple (sin preflight CORS) a Google Apps Script.
+   */
+  async function appsScriptRequest(action, payload = {}, { includeToken = true } = {}) {
+    const bodyObj = {
+      action,
+      ...payload,
+    };
+    if (includeToken) {
+      const token = getStoredToken();
+      if (token) bodyObj.sessionToken = token;
+    }
+
+    let res;
+    try {
+      res = await fetch(configuredAppsScriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        credentials: 'omit',
+        redirect: 'follow',
+        body: JSON.stringify(bodyObj),
+      });
+    } catch {
+      throw makeHttpError(
+        'No fue posible conectar con Google Sheets (Apps Script). Verifique su conexión a internet e intente nuevamente; sus datos no se guardaron.',
+        503,
+        { code: 'NETWORK_ERROR' }
+      );
+    }
+
+    let json = null;
+    try {
+      const rawText = await res.text();
+      json = JSON.parse(rawText);
+    } catch {
+      throw makeHttpError(
+        'Google Apps Script no devolvió una respuesta JSON válida. Verifique que la aplicación web esté implementada con acceso para "Cualquier usuario".',
+        502,
+        { code: 'INVALID_APPS_SCRIPT_RESPONSE' }
+      );
+    }
+
+    const status = Number(json.status || (json.ok ? 200 : 500));
+    if (status === 401) {
+      setStoredToken('');
+    }
+    if (!json.ok) {
+      throw makeHttpError(
+        json.error || 'No fue posible completar la operación en Google Sheets.',
+        status,
+        {
+          errors: json.errors,
+          code: json.code,
+          existingEntrega: json.existingEntrega,
+        }
+      );
+    }
+
+    return json;
+  }
+
+  /**
+   * Envía solicitud al backend Node.js (mismo origen o API_BASE_URL).
+   */
   async function backendRequest(endpointPath, options = {}) {
-    ensureBackendConfigured();
+    ensureConnectionConfigured();
 
     const headers = {
       Accept: 'application/json',
@@ -166,48 +417,71 @@
     return body;
   }
 
-  async function loadUbicacionesStaticFallback() {
-    if (ubicacionesCache) return ubicacionesCache;
-    const res = await fetch('./data/colombia-ubicaciones.json');
-    if (!res.ok) throw new Error('No se pudieron cargar las ubicaciones de Colombia.');
-    ubicacionesCache = await res.json();
-    return ubicacionesCache;
-  }
-
   window.NavidadAPI = {
     isValidBirthDate,
     isBackendConfigured() {
-      return !isStaticHostWithoutBackend;
+      return !isUnconfiguredStaticHost;
+    },
+    getMode() {
+      if (useAppsScriptDirect) return 'apps-script';
+      if (isUnconfiguredStaticHost) return 'unconfigured';
+      return 'node-backend';
     },
     getBackendUrl() {
-      return configuredBase || window.location.origin;
+      return configuredApiBase || configuredAppsScriptUrl || window.location.origin;
     },
 
     async checkHealth() {
-      if (isStaticHostWithoutBackend) {
+      if (isUnconfiguredStaticHost) {
         return {
           ok: false,
           code: 'BACKEND_NOT_CONFIGURED',
           error:
-            'Esta vista estática aún no está conectada a un backend Node.js desplegado (configure API_BASE_URL en docs/js/config.js).',
+            'Configure APPS_SCRIPT_URL o API_BASE_URL en docs/js/config.js para conectar con Google Sheets.',
         };
+      }
+      if (useAppsScriptDirect) {
+        try {
+          return await appsScriptRequest('health', {}, { includeToken: false });
+        } catch (err) {
+          return { ok: false, code: err.code || 'SERVICE_UNAVAILABLE', error: err.message };
+        }
       }
       try {
         return await backendRequest('/api/health', { method: 'GET' });
       } catch (err) {
-        return {
-          ok: false,
-          code: err.code || 'SERVICE_UNAVAILABLE',
-          error: err.message,
-        };
+        return { ok: false, code: err.code || 'SERVICE_UNAVAILABLE', error: err.message };
       }
     },
 
     async getSession() {
+      if (useAppsScriptDirect) {
+        const token = getStoredToken();
+        if (!token) {
+          return {
+            ok: true,
+            authenticated: false,
+            user: null,
+            dbProvider: 'Google Sheets (REGISTRO_NAVIDAD)',
+          };
+        }
+        return appsScriptRequest('session', {});
+      }
       return backendRequest('/api/auth/session', { method: 'GET' });
     },
 
     async login(usuario, clave) {
+      if (useAppsScriptDirect) {
+        const data = await appsScriptRequest(
+          'login',
+          { usuario, clave },
+          { includeToken: false }
+        );
+        if (data && data.sessionToken) {
+          setStoredToken(data.sessionToken);
+        }
+        return data;
+      }
       const data = await backendRequest('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ usuario, clave }),
@@ -220,6 +494,9 @@
 
     async logout() {
       try {
+        if (useAppsScriptDirect) {
+          return await appsScriptRequest('logout', {});
+        }
         return await backendRequest('/api/auth/logout', { method: 'POST' });
       } finally {
         setStoredToken('');
@@ -227,26 +504,39 @@
     },
 
     async getUbicaciones() {
-      if (isStaticHostWithoutBackend) {
-        const ubicaciones = await loadUbicacionesStaticFallback();
+      if (isUnconfiguredStaticHost || useAppsScriptDirect) {
+        const ubicaciones = await loadUbicacionesStatic();
         return { ubicaciones };
       }
       try {
         return await backendRequest('/api/ubicaciones', { method: 'GET' });
       } catch {
-        const ubicaciones = await loadUbicacionesStaticFallback();
+        const ubicaciones = await loadUbicacionesStatic();
         return { ubicaciones };
       }
     },
 
     async listBarrios(params = {}) {
-      if (isStaticHostWithoutBackend) {
+      if (isUnconfiguredStaticHost) {
         return { barrios: [] };
+      }
+      if (useAppsScriptDirect) {
+        return appsScriptRequest(
+          'barrios_list',
+          {
+            departamento: params.departamento || '',
+            municipio: params.municipio || '',
+          },
+          { includeToken: false }
+        );
       }
       return backendRequest(`/api/barrios${buildQuery(params)}`, { method: 'GET' });
     },
 
     async createBarrio(payload) {
+      if (useAppsScriptDirect) {
+        return appsScriptRequest('barrios_add', payload);
+      }
       return backendRequest('/api/barrios', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -254,10 +544,23 @@
     },
 
     async deleteBarrio(id) {
+      if (useAppsScriptDirect) {
+        return appsScriptRequest('barrios_delete', { id });
+      }
       return backendRequest(`/api/barrios/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     async createNino(payload) {
+      if (useAppsScriptDirect) {
+        const isAdminSession = Boolean(getStoredToken());
+        const action = isAdminSession ? 'create' : 'public_create';
+        const res = await appsScriptRequest(action, { data: payload }, { includeToken: isAdminSession });
+        if (isAdminSession && res.record) {
+          await loadUbicacionesStatic();
+          res.record = enrichRecord(res.record);
+        }
+        return res;
+      }
       return backendRequest('/api/ninos', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -265,14 +568,44 @@
     },
 
     async listNinos(filters = {}) {
+      if (useAppsScriptDirect) {
+        await loadUbicacionesStatic();
+        const res = await appsScriptRequest('list', {});
+        const allRows = (res.registros || []).map(enrichRecord);
+        const stats = computeStats(allRows);
+        const filterOptions = buildFilterOptions(allRows);
+        const filtered = applyFiltersAndSort(allRows, filters);
+        const { items, pagination } = paginateRows(filtered, filters.page, filters.pageSize);
+        return {
+          ok: true,
+          registros: items,
+          totalUnfiltered: allRows.length,
+          stats,
+          filterOptions,
+          pagination,
+        };
+      }
       return backendRequest(`/api/ninos${buildQuery(filters)}`, { method: 'GET' });
     },
 
     async getNinoById(id) {
+      if (useAppsScriptDirect) {
+        await loadUbicacionesStatic();
+        const res = await appsScriptRequest('get', { id });
+        return { ok: true, record: enrichRecord(res.record) };
+      }
       return backendRequest(`/api/ninos/${encodeURIComponent(id)}`, { method: 'GET' });
     },
 
     async updateNino(id, payload) {
+      if (useAppsScriptDirect) {
+        await loadUbicacionesStatic();
+        const res = await appsScriptRequest('update', { id, data: payload });
+        return {
+          ...res,
+          record: enrichRecord(res.record),
+        };
+      }
       return backendRequest(`/api/ninos/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
@@ -280,6 +613,19 @@
     },
 
     async updateEntrega(id, payload) {
+      if (useAppsScriptDirect) {
+        await loadUbicacionesStatic();
+        const res = await appsScriptRequest('deliver', {
+          id,
+          estado_entrega: payload.estado_entrega,
+          responsable_entrega: payload.responsable_entrega,
+          confirmar_cambio: Boolean(payload.confirmar_cambio),
+        });
+        return {
+          ...res,
+          record: enrichRecord(res.record),
+        };
+      }
       return backendRequest(`/api/ninos/${encodeURIComponent(id)}/entrega`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
@@ -287,11 +633,28 @@
     },
 
     async deleteNino(id) {
+      if (useAppsScriptDirect) {
+        return appsScriptRequest('delete', { id });
+      }
       return backendRequest(`/api/ninos/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     async exportExcel(filters = {}) {
-      ensureBackendConfigured();
+      ensureConnectionConfigured();
+
+      if (useAppsScriptDirect) {
+        await loadUbicacionesStatic();
+        const res = await appsScriptRequest('list', {});
+        const allRows = (res.registros || []).map(enrichRecord);
+        const stats = computeStats(allRows);
+        const filtered = applyFiltersAndSort(allRows, filters);
+        if (!window.NavidadXlsx || typeof window.NavidadXlsx.downloadNinosXlsx !== 'function') {
+          throw makeHttpError('El generador de Excel no está disponible.', 500);
+        }
+        window.NavidadXlsx.downloadNinosXlsx(filtered, stats);
+        return;
+      }
+
       const headers = {};
       const token = getStoredToken();
       if (token) headers.Authorization = `Bearer ${token}`;
