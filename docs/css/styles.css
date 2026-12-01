@@ -897,6 +897,12 @@ body.christmas-fx-off .gold-star {
   user-select: none;
 }
 
+.form-control-locked::placeholder {
+  color: var(--text-muted);
+  -webkit-text-fill-color: var(--text-muted);
+  font-weight: 400;
+}
+
 .form-control.is-invalid {
   border-color: var(--red-600);
   background-color: #fffafa;

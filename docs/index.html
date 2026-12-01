@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261201i" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261201n" />
   <link rel="stylesheet" href="./css/celebration.css?v=20261201i" />
 </head>
 <body>
@@ -129,10 +129,10 @@
               <span class="field-error" id="err-nombre_nino"></span>
             </div>
 
-            <!-- Fecha de nacimiento (opcional) -->
+            <!-- Fecha de nacimiento -->
             <div class="form-group">
               <label for="fecha_nacimiento" class="form-label">
-                Fecha de nacimiento <span class="optional-tag">(opcional)</span>
+                Fecha de nacimiento <span class="required-mark">*</span>
               </label>
               <div class="date-input-wrap">
                 <input
@@ -140,19 +140,29 @@
                   id="fecha_nacimiento"
                   name="fecha_nacimiento"
                   class="form-control form-date-input"
+                  required
                 />
               </div>
               <span class="field-error" id="err-fecha_nacimiento"></span>
             </div>
 
-            <!-- Edad (0 a 12 años) -->
+            <!-- Edad (calculada automáticamente de 0 a 12 años) -->
             <div class="form-group">
               <label for="edad" class="form-label">
-                Edad <span class="required-mark">*</span>
+                Edad
               </label>
-              <select id="edad" name="edad" class="form-control form-select" required>
-                <option value="">Seleccione la edad...</option>
-              </select>
+              <input
+                type="text"
+                id="edad"
+                name="edad"
+                class="form-control form-control-locked"
+                placeholder="Se calcula automáticamente"
+                value=""
+                readonly
+                disabled
+                aria-readonly="true"
+                tabindex="-1"
+              />
               <span class="field-error" id="err-edad"></span>
             </div>
 
@@ -544,6 +554,6 @@
   <script src="./js/celebration.js?v=20261201i"></script>
   <script src="./js/config.js?v=20261201i"></script>
   <script src="./js/api.js?v=20261201i"></script>
-  <script src="./js/registro.js?v=20261201m"></script>
+  <script src="./js/registro.js?v=20261201n"></script>
 </body>
 </html>

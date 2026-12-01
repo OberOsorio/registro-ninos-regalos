@@ -267,21 +267,34 @@
   }
 
   function populateAgeSelects() {
-    els.edad.innerHTML = '<option value="">Seleccione la edad...</option>';
     els.filterEdadExact.innerHTML = '';
 
     for (let age = 0; age <= MAX_EDAD; age += 1) {
       const label = formatEdad(age);
-      const optForm = document.createElement('option');
-      optForm.value = String(age);
-      optForm.textContent = label;
-      els.edad.appendChild(optForm);
-
       const optFilter = document.createElement('option');
       optFilter.value = String(age);
       optFilter.textContent = label;
       els.filterEdadExact.appendChild(optFilter);
     }
+  }
+
+  function setEdadDisplay(age) {
+    if (!els.edad) return;
+    if (age === '' || age === null || age === undefined || Number.isNaN(Number(age))) {
+      els.edad.value = '';
+      delete els.edad.dataset.ageValue;
+      return;
+    }
+    const num = Number(age);
+    els.edad.dataset.ageValue = String(num);
+    els.edad.value = formatEdad(num);
+  }
+
+  function getEdadValue() {
+    if (!els.edad) return '';
+    const raw = els.edad.dataset.ageValue;
+    if (raw === undefined || raw === '') return '';
+    return Number(raw);
   }
 
   function calculateAgeFromBirthDate(fechaStr) {
@@ -317,18 +330,21 @@
     if (errFecha) errFecha.textContent = '';
     els.fechaNacimiento.classList.remove('is-invalid');
 
-    if (!val) return;
+    if (!val) {
+      setEdadDisplay('');
+      return;
+    }
 
     const age = calculateAgeFromBirthDate(val);
     if (age === null || age < 0) {
-      els.edad.value = '';
+      setEdadDisplay('');
       if (errFecha) errFecha.textContent = 'Ingrese una fecha de nacimiento válida (no futura).';
       els.fechaNacimiento.classList.add('is-invalid');
       return;
     }
 
     if (age > MAX_EDAD) {
-      els.edad.value = '';
+      setEdadDisplay('');
       if (errFecha) {
         errFecha.textContent = `La fecha ingresada corresponde a ${age} años. Solo se permiten niños de 0 a ${MAX_EDAD} años.`;
       }
@@ -336,7 +352,7 @@
       return;
     }
 
-    els.edad.value = String(age);
+    setEdadDisplay(age);
     els.edad.classList.remove('is-invalid');
     if (errEdad) errEdad.textContent = '';
   }
@@ -605,7 +621,8 @@
       const inputEl = controlMap[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = inputEl;
+        const focusTarget = field === 'edad' ? els.fechaNacimiento : inputEl;
+        if (!firstInvalid && focusTarget && !focusTarget.disabled) firstInvalid = focusTarget;
       }
     });
 
@@ -614,11 +631,31 @@
 
   function collectAndValidateForm() {
     const fechaNacimiento = els.fechaNacimiento.value.trim();
-    const edadVal = els.edad.value === '' ? '' : Number(els.edad.value);
-
     const errors = {};
-    if (fechaNacimiento && !api.isValidBirthDate(fechaNacimiento)) {
-      errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+
+    let edadVal = '';
+    if (fechaNacimiento) {
+      if (!api.isValidBirthDate(fechaNacimiento)) {
+        errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+        setEdadDisplay('');
+      } else {
+        const calculated = calculateAgeFromBirthDate(fechaNacimiento);
+        if (calculated === null || calculated < 0) {
+          errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+          setEdadDisplay('');
+        } else if (calculated > MAX_EDAD) {
+          errors.fecha_nacimiento = `La fecha ingresada corresponde a ${calculated} años. Solo se permiten niños de 0 a ${MAX_EDAD} años.`;
+          setEdadDisplay('');
+        } else {
+          edadVal = calculated;
+          setEdadDisplay(calculated);
+        }
+      }
+    } else {
+      edadVal = getEdadValue();
+      if (edadVal === '') {
+        errors.fecha_nacimiento = 'Seleccione la fecha de nacimiento para calcular la edad.';
+      }
     }
 
     const payload = {
@@ -642,10 +679,11 @@
     }
     if (payload.nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
     if (
-      payload.edad === '' ||
-      !Number.isInteger(payload.edad) ||
-      payload.edad < 0 ||
-      payload.edad > MAX_EDAD
+      !errors.fecha_nacimiento &&
+      (payload.edad === '' ||
+        !Number.isInteger(payload.edad) ||
+        payload.edad < 0 ||
+        payload.edad > MAX_EDAD)
     ) {
       errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
     }
@@ -668,6 +706,7 @@
   function resetForm(exitEditMode = true) {
     clearFormErrors();
     els.ninoForm.reset();
+    setEdadDisplay('');
     els.departamento.value = DEFAULT_DEPARTAMENTO;
     populateMunicipios(DEFAULT_DEPARTAMENTO);
     if (exitEditMode) {
@@ -691,7 +730,12 @@
     els.numeroDocumento.value = record.numero_documento || '';
     els.nombreNino.value = record.nombre_nino;
     els.fechaNacimiento.value = record.fecha_nacimiento || '';
-    els.edad.value = String(record.edad);
+    if (record.fecha_nacimiento) {
+      syncAgeFromBirthDate();
+      if (getEdadValue() === '') setEdadDisplay(record.edad);
+    } else {
+      setEdadDisplay(record.edad);
+    }
     els.sexo.value = record.sexo;
     els.departamento.value = DEFAULT_DEPARTAMENTO;
     populateMunicipios(DEFAULT_DEPARTAMENTO, record.municipio);
