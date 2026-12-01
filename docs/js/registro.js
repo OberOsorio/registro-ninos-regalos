@@ -385,6 +385,9 @@
         throw new Error('No se recibió confirmación del guardado en Google Sheets.');
       }
       resetForm();
+      if (window.SnowController && typeof window.SnowController.celebrate === 'function') {
+        window.SnowController.celebrate();
+      }
       els.successBannerMsg.textContent =
         res.message || 'El niño fue registrado correctamente para recibir su regalo navideño.';
       els.successBanner.classList.remove('hidden');

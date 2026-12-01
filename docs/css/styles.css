@@ -85,8 +85,104 @@ body {
 }
 
 /* ============================================================================
-   Copos de nieve discretos
+   Animaciones Navideñas a Pantalla Completa (Aura, Luces y Nieve/Estrellas HD)
    ============================================================================ */
+.christmas-ambient {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(250, 204, 21, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(220, 38, 38, 0.1) 0%, transparent 40%),
+    radial-gradient(circle at 18% 84%, rgba(22, 163, 74, 0.11) 0%, transparent 44%),
+    radial-gradient(circle at 84% 82%, rgba(212, 160, 23, 0.13) 0%, transparent 42%);
+  animation: christmasAmbientPulse 9s ease-in-out infinite alternate;
+}
+
+.christmas-lights {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 54px;
+  pointer-events: none;
+  z-index: 45;
+  overflow: hidden;
+}
+
+.christmas-lights-wire {
+  display: block;
+  width: 100%;
+  height: 38px;
+}
+
+.christmas-bulb-wrap {
+  position: absolute;
+  transform: translateX(-50%);
+  transform-origin: top center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: christmasBulbSway 4.8s ease-in-out var(--sway-delay, 0s) infinite alternate;
+}
+
+.christmas-bulb-cap {
+  width: 7px;
+  height: 5px;
+  border-radius: 2px 2px 1px 1px;
+  background: linear-gradient(180deg, #1f4d31, #0f2f1c);
+  border-bottom: 1px solid rgba(242, 220, 160, 0.65);
+}
+
+.christmas-bulb {
+  position: relative;
+  width: 11px;
+  height: 16px;
+  border-radius: 45% 45% 55% 55%;
+  margin-top: -1px;
+  animation: christmasBulbTwinkle var(--twinkle-dur, 2.6s) ease-in-out var(--twinkle-delay, 0s) infinite;
+}
+
+.christmas-bulb::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 3px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.bulb-red .christmas-bulb {
+  background: radial-gradient(circle at 35% 30%, #fecaca, #ef4444 58%, #b91c1c 100%);
+  box-shadow: 0 0 10px 2px rgba(239, 68, 68, 0.78), 0 4px 18px 3px rgba(220, 38, 38, 0.36);
+}
+
+.bulb-gold .christmas-bulb {
+  background: radial-gradient(circle at 35% 30%, #fefce8, #facc15 58%, #ca8a04 100%);
+  box-shadow: 0 0 11px 2px rgba(250, 204, 21, 0.85), 0 4px 18px 3px rgba(234, 179, 8, 0.38);
+}
+
+.bulb-green .christmas-bulb {
+  background: radial-gradient(circle at 35% 30%, #dcfce7, #22c55e 58%, #15803d 100%);
+  box-shadow: 0 0 10px 2px rgba(34, 197, 94, 0.76), 0 4px 18px 3px rgba(22, 163, 74, 0.34);
+}
+
+.bulb-amber .christmas-bulb {
+  background: radial-gradient(circle at 35% 30%, #ffedd5, #fb923c 58%, #c2410c 100%);
+  box-shadow: 0 0 10px 2px rgba(251, 146, 60, 0.8), 0 4px 18px 3px rgba(234, 88, 12, 0.34);
+}
+
+.bulb-ice .christmas-bulb {
+  background: radial-gradient(circle at 35% 30%, #f0f9ff, #38bdf8 58%, #0284c7 100%);
+  box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.78), 0 4px 18px 3px rgba(14, 165, 233, 0.34);
+}
+
 .snow-canvas {
   position: fixed;
   inset: 0;
@@ -94,7 +190,53 @@ body {
   height: 100%;
   pointer-events: none;
   z-index: 40;
-  opacity: 0.72;
+  opacity: 0.96;
+}
+
+@keyframes christmasAmbientPulse {
+  0% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes christmasBulbTwinkle {
+  0%,
+  100% {
+    opacity: 0.56;
+    filter: brightness(0.86);
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.22);
+    transform: scale(1.05);
+  }
+}
+
+@keyframes christmasBulbSway {
+  0% {
+    transform: translateX(-50%) rotate(-3.5deg);
+  }
+  100% {
+    transform: translateX(-50%) rotate(3.5deg);
+  }
+}
+
+@keyframes christmasStarPulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 7px rgba(250, 204, 21, 0.55));
+  }
+  50% {
+    transform: scale(1.13) rotate(6deg);
+    filter: drop-shadow(0 0 14px rgba(254, 240, 138, 0.92));
+  }
 }
 
 /* ============================================================================
@@ -106,7 +248,7 @@ body {
   width: 100%;
   max-width: 1320px;
   margin: 0 auto;
-  padding: 18px 20px 44px;
+  padding: 28px 20px 44px;
 }
 
 .page-wrapper-public {
@@ -277,6 +419,11 @@ body {
 .gold-star {
   color: #fde047;
   filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.55));
+  animation: christmasStarPulse 3.4s ease-in-out infinite;
+}
+
+body.christmas-fx-off .gold-star {
+  animation: none;
 }
 
 .hero-title {
@@ -1586,7 +1733,9 @@ body {
   }
 
   .no-print,
-  .snow-canvas {
+  .snow-canvas,
+  .christmas-lights,
+  .christmas-ambient {
     display: none !important;
   }
 
@@ -2177,8 +2326,26 @@ body {
 }
 
 @media (max-width: 720px) {
+  .christmas-lights {
+    height: 44px;
+  }
+
+  .christmas-lights-wire {
+    height: 30px;
+  }
+
+  .christmas-bulb-cap {
+    width: 6px;
+    height: 4px;
+  }
+
+  .christmas-bulb {
+    width: 9px;
+    height: 13px;
+  }
+
   .page-wrapper {
-    padding: 10px 12px 32px;
+    padding: 22px 12px 32px;
   }
 
   .hero-content {
@@ -2261,7 +2428,15 @@ body {
     scroll-behavior: auto;
   }
 
-  .snow-canvas {
-    display: none;
+  .christmas-bulb-wrap {
+    animation: none;
+  }
+
+  .christmas-bulb {
+    animation-duration: 5.5s;
+  }
+
+  .christmas-ambient {
+    animation-duration: 18s;
   }
 }

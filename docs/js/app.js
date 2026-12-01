@@ -1399,6 +1399,9 @@
         res = await api.updateNino(state.editingId, payload);
       } else {
         res = await api.createNino(payload);
+        if (window.SnowController && typeof window.SnowController.celebrate === 'function') {
+          window.SnowController.celebrate();
+        }
       }
 
       resetForm(true);
