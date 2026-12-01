@@ -565,37 +565,39 @@
 
             <div class="form-group form-group-span-2">
               <div class="label-row">
-                <label for="barrio_vereda_input" id="barrio_vereda_label" class="form-label">
+                <label for="barrio_vereda_select" id="barrio_vereda_label" class="form-label">
                   Barrio, corregimiento o vereda <span class="required-mark">*</span>
                 </label>
                 <div class="label-actions">
                   <button type="button" id="btn-toggle-barrio-mode" class="btn-chip hidden">
-                    Usar lista
+                    Escribir manualmente
                   </button>
-                  <button type="button" id="btn-config-barrios" class="btn-chip btn-chip-gold" title="Configurar opciones predeterminadas de barrios, corregimientos o veredas">
+                  <button type="button" id="btn-config-barrios" class="btn-chip btn-chip-gold" title="Configurar opciones adicionales de barrios, corregimientos o veredas">
                     ⚙ Configurar lista
                   </button>
                 </div>
               </div>
 
+              <select
+                id="barrio_vereda_select"
+                name="barrio_vereda_select"
+                class="form-control form-select"
+                aria-label="Barrio, corregimiento o vereda"
+                disabled
+                required
+              >
+                <option value="">Primero seleccione un municipio...</option>
+              </select>
+
               <input
                 type="text"
                 id="barrio_vereda_input"
                 name="barrio_vereda"
-                class="form-control"
-                placeholder="Ej. Barrio El Centro, Vereda La Palma o Corregimiento San José"
+                class="form-control hidden"
+                placeholder="Escriba el barrio, corregimiento o vereda..."
                 maxlength="140"
                 autocomplete="off"
-                required
               />
-
-              <select
-                id="barrio_vereda_select"
-                class="form-control form-select hidden"
-                aria-label="Barrio, corregimiento o vereda"
-              >
-                <option value="">Seleccione barrio, corregimiento o vereda...</option>
-              </select>
 
               <span class="field-error" id="err-barrio_vereda"></span>
             </div>
@@ -835,10 +837,10 @@
   <!-- Contenedor de notificaciones (Toasts) -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="./js/snow.js?v=20261201e"></script>
-  <script src="./js/config.js?v=20261201e"></script>
-  <script src="./js/xlsxExport.js?v=20261201e"></script>
-  <script src="./js/api.js?v=20261201e"></script>
-  <script src="./js/app.js?v=20261201f"></script>
+  <script src="./js/snow.js?v=20261201g"></script>
+  <script src="./js/config.js?v=20261201g"></script>
+  <script src="./js/xlsxExport.js?v=20261201g"></script>
+  <script src="./js/api.js?v=20261201g"></script>
+  <script src="./js/app.js?v=20261201g"></script>
 </body>
 </html>

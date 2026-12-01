@@ -43,6 +43,7 @@
 
   let ubicacionesCache = null;
   let municipioToDeptMap = null;
+  let cordobaBarriosCache = null;
   let appsScriptRowsCache = null;
   let appsScriptRowsCacheAt = 0;
   const APPS_SCRIPT_CACHE_TTL_MS = 45000;
@@ -166,6 +167,14 @@
     }
     municipioToDeptMap = map;
     return ubicacionesCache;
+  }
+
+  async function loadCordobaBarriosStatic() {
+    if (cordobaBarriosCache) return cordobaBarriosCache;
+    const res = await fetch('./data/cordoba-barrios.json?v=20261201g');
+    if (!res.ok) throw new Error('No se pudo cargar el catálogo de barrios y veredas de Córdoba.');
+    cordobaBarriosCache = await res.json();
+    return cordobaBarriosCache;
   }
 
   function inferDepartamento(municipio, explicitDept) {
@@ -541,6 +550,14 @@
       } catch {
         const ubicaciones = await loadUbicacionesStatic();
         return { ubicaciones };
+      }
+    },
+
+    async getCordobaBarrios() {
+      try {
+        return await loadCordobaBarriosStatic();
+      } catch {
+        return {};
       }
     },
 

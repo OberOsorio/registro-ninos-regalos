@@ -3,8 +3,9 @@
 
   const state = {
     ubicaciones: [],
+    barriosCatalog: {},
     barriosConfig: [],
-    useBarrioDropdown: false,
+    useBarrioDropdown: true,
   };
 
   const DEFAULT_DEPARTAMENTO = 'Córdoba';
@@ -110,8 +111,61 @@
     return state.useBarrioDropdown ? els.barrioSelect.value.trim() : els.barrioInput.value.trim();
   }
 
+  function buildBarrioGroups(municipio) {
+    const entry = municipio && state.barriosCatalog ? state.barriosCatalog[municipio] : null;
+    const seen = new Set();
+    const normKey = (s) =>
+      String(s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+
+    const groups = [];
+    const pushGroup = (label, list) => {
+      const items = [];
+      for (const raw of list || []) {
+        const name = String(raw || '').trim();
+        const k = normKey(name);
+        if (!name || seen.has(k)) continue;
+        seen.add(k);
+        items.push(name);
+      }
+      if (items.length > 0) groups.push({ label, items });
+    };
+
+    if (entry) {
+      pushGroup('Barrios y cabecera urbana', entry.barrios);
+      pushGroup('Corregimientos y centros poblados', entry.corregimientos);
+      pushGroup('Veredas', entry.veredas);
+    }
+
+    const customNames = (state.barriosConfig || []).map((b) => b && b.nombre).filter(Boolean);
+    pushGroup('Otras ubicaciones agregadas', customNames);
+
+    const allNames = groups.flatMap((g) => g.items);
+    return { groups, allNames };
+  }
+
   function setBarrioMode(useDropdown, valueToSet = '') {
-    const hasOptions = state.barriosConfig.length > 0;
+    const municipio = els.municipio.value.trim();
+    const { groups, allNames } = buildBarrioGroups(municipio);
+    const hasOptions = Boolean(municipio) && allNames.length > 0;
+
+    if (!municipio) {
+      state.useBarrioDropdown = true;
+      els.btnToggleBarrioMode.classList.add('hidden');
+      els.barrioInput.classList.add('hidden');
+      els.barrioInput.required = false;
+      els.barrioInput.value = '';
+      els.barrioSelect.classList.remove('hidden');
+      els.barrioSelect.required = true;
+      els.barrioSelect.disabled = true;
+      els.barrioSelect.innerHTML = '<option value="">Primero seleccione un municipio...</option>';
+      els.barrioLabel.setAttribute('for', 'barrio_vereda_select');
+      return;
+    }
+
     state.useBarrioDropdown = Boolean(useDropdown && hasOptions);
 
     if (hasOptions) {
@@ -128,27 +182,36 @@
       els.barrioInput.required = false;
       els.barrioSelect.classList.remove('hidden');
       els.barrioSelect.required = true;
+      els.barrioSelect.disabled = false;
       els.barrioLabel.setAttribute('for', 'barrio_vereda_select');
 
       els.barrioSelect.innerHTML =
         '<option value="">Seleccione barrio, corregimiento o vereda...</option>';
-      for (const b of state.barriosConfig) {
-        const opt = document.createElement('option');
-        opt.value = b.nombre;
-        opt.textContent = b.nombre;
-        els.barrioSelect.appendChild(opt);
+
+      for (const group of groups) {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = group.label;
+        for (const name of group.items) {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          optgroup.appendChild(opt);
+        }
+        els.barrioSelect.appendChild(optgroup);
       }
+
       const otherOpt = document.createElement('option');
       otherOpt.value = '__OTRO__';
       otherOpt.textContent = '✏️ Otro (escribir manualmente)...';
       els.barrioSelect.appendChild(otherOpt);
 
-      if (valueToSet && state.barriosConfig.some((b) => b.nombre === valueToSet)) {
+      if (valueToSet && allNames.includes(valueToSet)) {
         els.barrioSelect.value = valueToSet;
       }
     } else {
       els.barrioSelect.classList.add('hidden');
       els.barrioSelect.required = false;
+      els.barrioSelect.disabled = false;
       els.barrioInput.classList.remove('hidden');
       els.barrioInput.required = true;
       els.barrioLabel.setAttribute('for', 'barrio_vereda_input');
@@ -162,25 +225,37 @@
 
   async function refreshBarrios(preserveValue = '') {
     const seq = ++barriosReqSeq;
+    const municipio = els.municipio.value.trim();
+
+    // Render inmediato (0 ms) desde el catálogo oficial de Córdoba
+    if (!municipio) {
+      state.barriosConfig = [];
+      setBarrioMode(true, '');
+      return;
+    }
+
+    const initialVal = preserveValue || (state.useBarrioDropdown ? '' : els.barrioInput.value.trim());
+    const { allNames: initialNames } = buildBarrioGroups(municipio);
+    const initialMatches = !initialVal || initialNames.includes(initialVal);
+    setBarrioMode(initialMatches, initialVal);
+
+    // Opcionalmente fusionar ubicaciones adicionales configuradas en Google Sheets
     try {
       const { barrios } = await api.listBarrios({
         departamento: DEFAULT_DEPARTAMENTO,
-        municipio: els.municipio.value,
+        municipio,
       });
       if (seq !== barriosReqSeq) return;
-      state.barriosConfig = barrios || [];
+      const customList = barrios || [];
+      if (customList.length === 0 && state.barriosConfig.length === 0) return;
+      state.barriosConfig = customList;
       const currentVal = preserveValue || getBarrioValue();
-      if (state.barriosConfig.length > 0) {
-        const matchesList =
-          !currentVal || state.barriosConfig.some((b) => b.nombre === currentVal);
-        setBarrioMode(matchesList, currentVal);
-      } else {
-        setBarrioMode(false, currentVal);
-      }
+      const { allNames } = buildBarrioGroups(municipio);
+      const matchesList = !currentVal || allNames.includes(currentVal);
+      setBarrioMode(matchesList, currentVal);
     } catch {
       if (seq !== barriosReqSeq) return;
       state.barriosConfig = [];
-      setBarrioMode(false, preserveValue || els.barrioInput.value);
     }
   }
 
@@ -414,8 +489,12 @@
   async function init() {
     populateAges();
     try {
-      const { ubicaciones } = await api.getUbicaciones();
+      const [{ ubicaciones }, barriosCatalog] = await Promise.all([
+        api.getUbicaciones(),
+        api.getCordobaBarrios ? api.getCordobaBarrios() : Promise.resolve({}),
+      ]);
       state.ubicaciones = ubicaciones || [];
+      state.barriosCatalog = barriosCatalog || {};
       populateDepartamentos();
       await refreshBarrios();
     } catch {
