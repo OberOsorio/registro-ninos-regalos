@@ -542,8 +542,10 @@
       state.editingId = null;
       els.editingId.value = '';
       els.editBanner.classList.add('hidden');
-      els.btnSubmitLabel.textContent = 'Registrar niño';
+      els.btnSubmitLabel.textContent = 'Guardar cambios';
       els.btnSubmitNino.classList.remove('is-edit-mode');
+      els.registroSection.classList.add('hidden');
+      return;
     }
     refreshApplicableBarrios('');
   }
@@ -562,6 +564,14 @@
     els.departamento.value = DEFAULT_DEPARTAMENTO;
     populateMunicipios(DEFAULT_DEPARTAMENTO, record.municipio);
 
+    els.editBannerLabel.textContent = `Editando registro de ${record.nombre_nino}`;
+    els.editBanner.classList.remove('hidden');
+    els.btnSubmitLabel.textContent = 'Guardar cambios';
+    els.btnSubmitNino.classList.add('is-edit-mode');
+    els.registroSection.classList.remove('hidden');
+
+    els.registroSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
     await refreshApplicableBarrios(record.barrio_vereda);
     if (state.useBarrioDropdown && state.barriosConfig.some((b) => b.nombre === record.barrio_vereda)) {
       els.barrioSelect.value = record.barrio_vereda;
@@ -573,12 +583,6 @@
     els.telefono.value = record.telefono;
     els.observaciones.value = record.observaciones || '';
 
-    els.editBannerLabel.textContent = `Editando registro de ${record.nombre_nino}`;
-    els.editBanner.classList.remove('hidden');
-    els.btnSubmitLabel.textContent = 'Guardar cambios';
-    els.btnSubmitNino.classList.add('is-edit-mode');
-
-    els.registroSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     els.nombreNino.focus();
   }
 
@@ -1254,8 +1258,9 @@
         ? 'Supabase (ninos_navidad)'
         : 'SQLite local (ninos_navidad)';
     els.dbProviderText.textContent = `Sesión: ${sessionData.user} · ${providerLabel}`;
+    els.registroSection.classList.add('hidden');
 
-    await Promise.all([loadRegistros(), refreshApplicableBarrios('')]);
+    await loadRegistros();
   }
 
   // ==========================================================================
@@ -1431,15 +1436,18 @@
 
   els.btnLimpiarForm.addEventListener('click', () => {
     resetForm(true);
-    showToast('Formulario limpio y listo para un nuevo registro.', 'info');
+    els.listadoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast('Edición cancelada.', 'info');
   });
 
   els.btnCancelEdit.addEventListener('click', () => {
     resetForm(true);
+    els.listadoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     showToast('Edición cancelada.', 'info');
   });
 
   els.btnConsultarRegistrados.addEventListener('click', async () => {
+    resetForm(true);
     els.listadoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (api.invalidateCache) api.invalidateCache();
     await loadRegistros();
