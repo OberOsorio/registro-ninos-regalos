@@ -281,7 +281,6 @@
     const nombre_acudiente = cleanText(raw.nombre_acudiente);
     const telefono = cleanDigits(raw.telefono);
     const observaciones = cleanText(raw.observaciones).slice(0, 500);
-    const autorizacion_datos = raw.autorizacion_datos === true;
 
     if (!TIPOS_DOC_VALIDOS.has(tipo_documento))
       errors.tipo_documento = 'Seleccione un tipo de documento válido.';
@@ -309,9 +308,6 @@
       errors.nombre_acudiente = 'Ingrese el nombre del padre, madre o acudiente.';
     if (!/^[0-9]{7,15}$/.test(telefono))
       errors.telefono = 'Ingrese un número de contacto numérico válido (7 a 15 dígitos).';
-    if (!autorizacion_datos)
-      errors.autorizacion_datos =
-        'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
 
     if (Object.keys(errors).length > 0) {
       throw makeHttpError(

@@ -11,14 +11,13 @@ Aplicación web Full Stack moderna, rápida, sencilla y adaptable a celulares, t
 ## ✨ Funcionalidades Principales
 
 - **Formulario Público de Registro Sencillo y Completo:**
-  - Autorización previa e informada del acudiente (**Ley 1581 de 2012** y protección especial de niños, niñas y adolescentes).
   - Tipo de documento (`RC`, `TI`, `NUIP`, `PPT`, `CE`, `PAS`) y Número de documento (numérico de escritura manual).
   - Nombre completo del niño (texto), Fecha de nacimiento (opcional), Edad (`0` a `12` años) y Sexo (`Niño` / `Niña`).
   - Departamento (seleccionado por defecto en `Córdoba`) y Municipio dependiente.
   - Barrio, corregimiento o vereda (campo de texto o lista desplegable configurable).
   - Nombre del padre, madre o acudiente, Número de contacto y Observaciones (opcional).
 - **Prevención de Errores y Duplicados:**
-  - Validación obligatoria en frontend y backend (no permite registros incompletos ni sin autorización Ley 1581).
+  - Validación obligatoria en frontend y backend (no permite registros incompletos).
   - Detección automática de registros duplicados por documento o por niño + acudiente/teléfono, permitiendo registrar hermanos.
 - **Gestión Privada y Protección de Datos de Menores:**
   - Los registros enviados son confidenciales y no son visibles públicamente en la página de inscripción.

@@ -62,8 +62,6 @@
     btnCancelEdit: document.getElementById('btn-cancel-edit'),
     formAlert: document.getElementById('form-alert'),
 
-    consentBox: document.getElementById('consent-box'),
-    autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
     nombreNino: document.getElementById('nombre_nino'),
@@ -349,7 +347,6 @@
   // ==========================================================================
   function clearFormErrors() {
     const fieldIds = [
-      'autorizacion_datos',
       'tipo_documento',
       'numero_documento',
       'nombre_nino',
@@ -369,7 +366,6 @@
     });
 
     [
-      els.consentBox,
       els.tipoDocumento,
       els.numeroDocumento,
       els.nombreNino,
@@ -391,7 +387,6 @@
 
   function showFieldErrors(errors = {}) {
     const controlMap = {
-      autorizacion_datos: els.consentBox,
       tipo_documento: els.tipoDocumento,
       numero_documento: els.numeroDocumento,
       nombre_nino: els.nombreNino,
@@ -413,7 +408,7 @@
       const inputEl = controlMap[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
+        if (!firstInvalid) firstInvalid = inputEl;
       }
     });
 
@@ -444,13 +439,8 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
-      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
-    if (!payload.autorizacion_datos) {
-      errors.autorizacion_datos =
-        'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
-    }
     if (!payload.tipo_documento) {
       errors.tipo_documento = 'Seleccione el tipo de documento.';
     }
@@ -514,7 +504,6 @@
     state.editingId = record.id;
     els.editingId.value = record.id;
 
-    els.autorizacionDatos.checked = true;
     els.tipoDocumento.value = record.tipo_documento || '';
     els.numeroDocumento.value = record.numero_documento || '';
     els.nombreNino.value = record.nombre_nino;
@@ -666,41 +655,52 @@
       // 1. Número
       const tdNum = document.createElement('td');
       tdNum.className = 'col-num';
+      tdNum.setAttribute('data-label', 'N.°');
       tdNum.textContent = String(index + 1);
 
-      // 2. Documento (siempre enmascarado en pantalla por Ley 1581 de 2012)
+      // 2. Documento (enmascarado parcialmente en pantalla para privacidad)
       const tdDoc = document.createElement('td');
       tdDoc.className = 'doc-cell';
+      tdDoc.setAttribute('data-label', 'Documento');
+      const docWrap = document.createElement('span');
+      docWrap.className = 'cell-value doc-value';
       if (nino.tipo_documento) {
         const typeBadge = document.createElement('span');
         typeBadge.className = 'doc-type-badge';
         typeBadge.textContent = nino.tipo_documento;
-        tdDoc.appendChild(typeBadge);
+        docWrap.appendChild(typeBadge);
       }
-      tdDoc.appendChild(document.createTextNode(maskDocument(nino.numero_documento)));
+      docWrap.appendChild(document.createTextNode(maskDocument(nino.numero_documento)));
+      tdDoc.appendChild(docWrap);
 
       // 3. Nombre del niño (+ observaciones si existen)
       const tdNombre = document.createElement('td');
+      tdNombre.setAttribute('data-label', 'Nombre del niño');
+      const nombreWrap = document.createElement('div');
+      nombreWrap.className = 'cell-value';
       const nameDiv = document.createElement('div');
       nameDiv.className = 'child-name-cell';
       nameDiv.textContent = state.privacyMode ? maskName(nino.nombre_nino) : nino.nombre_nino;
-      tdNombre.appendChild(nameDiv);
+      nombreWrap.appendChild(nameDiv);
 
       if (nino.observaciones) {
         const obsSpan = document.createElement('span');
         obsSpan.className = 'child-note';
         obsSpan.textContent = `Nota: ${nino.observaciones}`;
-        tdNombre.appendChild(obsSpan);
+        nombreWrap.appendChild(obsSpan);
       }
+      tdNombre.appendChild(nombreWrap);
 
       // 4. Edad
       const tdEdad = document.createElement('td');
       tdEdad.className = 'col-edad';
+      tdEdad.setAttribute('data-label', 'Edad');
       tdEdad.textContent = formatEdad(nino.edad);
 
       // 5. Sexo
       const tdSexo = document.createElement('td');
       tdSexo.className = 'col-sexo';
+      tdSexo.setAttribute('data-label', 'Sexo');
       const badge = document.createElement('span');
       const isBoy = nino.sexo === 'Niño' || nino.sexo === 'Masculino';
       badge.className = `badge-sexo ${isBoy ? 'badge-masculino' : 'badge-femenino'}`;
@@ -709,16 +709,21 @@
 
       // 6. Barrio o vereda (+ municipio y departamento)
       const tdUbicacion = document.createElement('td');
+      tdUbicacion.setAttribute('data-label', 'Barrio o vereda');
+      const ubiWrap = document.createElement('div');
+      ubiWrap.className = 'cell-value';
       const barrioDiv = document.createElement('div');
       barrioDiv.className = 'location-primary';
       barrioDiv.textContent = nino.barrio_vereda;
       const muniSub = document.createElement('span');
       muniSub.className = 'location-sub';
       muniSub.textContent = `${nino.municipio}, ${nino.departamento}`;
-      tdUbicacion.append(barrioDiv, muniSub);
+      ubiWrap.append(barrioDiv, muniSub);
+      tdUbicacion.appendChild(ubiWrap);
 
       // 7. Nombre del acudiente
       const tdAcudiente = document.createElement('td');
+      tdAcudiente.setAttribute('data-label', 'Acudiente');
       tdAcudiente.textContent = state.privacyMode
         ? maskName(nino.nombre_acudiente)
         : nino.nombre_acudiente;
@@ -726,16 +731,19 @@
       // 8. Teléfono
       const tdTel = document.createElement('td');
       tdTel.className = 'phone-cell';
+      tdTel.setAttribute('data-label', 'Teléfono');
       tdTel.textContent = state.privacyMode ? maskPhone(nino.telefono) : nino.telefono;
 
       // 9. Fecha de registro
       const tdFecha = document.createElement('td');
       tdFecha.className = 'date-cell';
+      tdFecha.setAttribute('data-label', 'Fecha');
       tdFecha.textContent = formatDate(nino.fecha_registro);
 
       // 10. Acciones (Editar / Eliminar)
       const tdActions = document.createElement('td');
       tdActions.className = 'col-actions no-print';
+      tdActions.setAttribute('data-label', 'Acciones');
       const actionWrap = document.createElement('div');
       actionWrap.className = 'row-actions';
 

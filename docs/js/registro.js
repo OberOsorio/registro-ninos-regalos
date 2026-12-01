@@ -18,8 +18,6 @@
     formAlert: document.getElementById('form-alert'),
     ninoForm: document.getElementById('nino-form'),
 
-    consentBox: document.getElementById('consent-box'),
-    autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
     nombreNino: document.getElementById('nombre_nino'),
@@ -198,7 +196,6 @@
 
   function clearErrors() {
     [
-      'autorizacion_datos',
       'tipo_documento',
       'numero_documento',
       'nombre_nino',
@@ -217,7 +214,6 @@
     });
 
     [
-      els.consentBox,
       els.tipoDocumento,
       els.numeroDocumento,
       els.nombreNino,
@@ -239,7 +235,6 @@
 
   function showErrors(errors = {}) {
     const map = {
-      autorizacion_datos: els.consentBox,
       tipo_documento: els.tipoDocumento,
       numero_documento: els.numeroDocumento,
       nombre_nino: els.nombreNino,
@@ -261,7 +256,7 @@
       const inputEl = map[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
+        if (!firstInvalid) firstInvalid = inputEl;
       }
     });
     if (firstInvalid) firstInvalid.focus();
@@ -289,13 +284,8 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
-      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
-    if (!payload.autorizacion_datos) {
-      errors.autorizacion_datos =
-        'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
-    }
     if (!payload.tipo_documento) {
       errors.tipo_documento = 'Seleccione el tipo de documento.';
     }

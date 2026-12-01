@@ -188,9 +188,6 @@ function validarRegistro_(raw) {
   if (!/^[0-9]{7,15}$/.test(telefono)) {
     return { ok: false, error: 'Teléfono inválido (7 a 15 dígitos).' };
   }
-  if (raw.autorizacion_datos !== true) {
-    return { ok: false, error: 'Se requiere autorización del representante legal (Ley 1581 de 2012).' };
-  }
 
   return {
     ok: true,

@@ -37,13 +37,13 @@ function extractCookie(res) {
   return setCookie.split(';')[0];
 }
 
-test('Full-stack API: auth protection, Ley 1581 consent, CRUD, duplicates & Excel export', async (t) => {
+test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (t) => {
   const ctx = await startTestServer();
   t.after(() => ctx.close());
 
   let sessionCookie = '';
 
-  await t.test('1. Protects listing/stats/export while allowing public registration with Ley 1581 consent', async () => {
+  await t.test('1. Protects listing/stats/export while allowing public registration', async () => {
     const listRes = await fetch(`${ctx.baseUrl}/api/ninos`);
     assert.equal(listRes.status, 401);
 
@@ -76,7 +76,6 @@ test('Full-stack API: auth protection, Ley 1581 consent, CRUD, duplicates & Exce
         barrio_vereda: 'Barrio El Centro',
         nombre_acudiente: 'Elena Vargas',
         telefono: '3001112233',
-        autorizacion_datos: true,
       }),
     });
     assert.equal(pubReg.status, 201);
@@ -105,7 +104,7 @@ test('Full-stack API: auth protection, Ley 1581 consent, CRUD, duplicates & Exce
     assert.ok(ok.headers.get('set-cookie').includes('HttpOnly'));
   });
 
-  await t.test('3. Rejects incomplete records, missing consent, invalid document, age > 12, and invalid sexo', async () => {
+  await t.test('3. Rejects incomplete records, invalid document, age > 12, and invalid sexo', async () => {
     const res = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
@@ -120,7 +119,6 @@ test('Full-stack API: auth protection, Ley 1581 consent, CRUD, duplicates & Exce
         barrio_vereda: '',
         nombre_acudiente: '',
         telefono: '123',
-        autorizacion_datos: false,
       }),
     });
     assert.equal(res.status, 400);
@@ -134,7 +132,6 @@ test('Full-stack API: auth protection, Ley 1581 consent, CRUD, duplicates & Exce
     assert.ok(data.errors.barrio_vereda);
     assert.ok(data.errors.nombre_acudiente);
     assert.ok(data.errors.telefono);
-    assert.ok(data.errors.autorizacion_datos);
   });
 
   let sofiaId = '';
