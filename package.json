@@ -1,0 +1,20 @@
+{
+  "name": "registro-ninos-regalos",
+  "version": "1.0.0",
+  "description": "Registro Navideño de Niños — Aplicación web full stack para organizar la entrega de regalos navideños",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test tests/api.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.4",
+    "dotenv": "^16.5.0",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,287 @@
+const express = require('express');
+const ExcelJS = require('exceljs');
+const { validateNinoInput } = require('../validation');
+const { requireAuth } = require('../auth');
+
+function formatDateColombia(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return String(isoString);
+  return new Intl.DateTimeFormat('es-CO', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'America/Bogota',
+  }).format(date);
+}
+
+function createNinosRouter(repo) {
+  const router = express.Router();
+
+  router.use(requireAuth);
+
+  router.get('/stats', async (req, res, next) => {
+    try {
+      const stats = await repo.getStats();
+      res.json({ stats });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/ninos', async (req, res, next) => {
+    try {
+      const filters = {
+        search: req.query.search || '',
+        edad: req.query.edad ?? '',
+        sexo: req.query.sexo || '',
+        departamento: req.query.departamento || '',
+        municipio: req.query.municipio || '',
+        barrio_vereda: req.query.barrio_vereda || '',
+      };
+
+      const [registros, stats, filterOptions] = await Promise.all([
+        repo.listNinos(filters),
+        repo.getStats(),
+        repo.getFilterOptions(),
+      ]);
+
+      res.json({
+        registros,
+        stats,
+        filterOptions,
+        totalFiltrados: registros.length,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/ninos/export/excel', async (req, res, next) => {
+    try {
+      const filters = {
+        search: req.query.search || '',
+        edad: req.query.edad ?? '',
+        sexo: req.query.sexo || '',
+        departamento: req.query.departamento || '',
+        municipio: req.query.municipio || '',
+        barrio_vereda: req.query.barrio_vereda || '',
+      };
+
+      const [registros, stats] = await Promise.all([
+        repo.listNinos(filters),
+        repo.getStats(),
+      ]);
+
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'Registro Navideño de Niños';
+      workbook.created = new Date();
+
+      const sheet = workbook.addWorksheet('Niños Registrados', {
+        views: [{ state: 'frozen', ySplit: 4 }],
+      });
+
+      // Title banner row
+      sheet.mergeCells('A1:K1');
+      const titleCell = sheet.getCell('A1');
+      titleCell.value = 'REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS';
+      titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
+      sheet.getRow(1).height = 30;
+
+      // Summary metadata row
+      sheet.mergeCells('A2:K2');
+      const summaryCell = sheet.getCell('A2');
+      summaryCell.value =
+        `Exportado: ${formatDateColombia(new Date().toISOString())}   |   ` +
+        `Registros en este archivo: ${registros.length}   |   ` +
+        `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12-17 años: ${stats.de12a17})`;
+      summaryCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF14532D' } };
+      summaryCell.alignment = { vertical: 'middle', horizontal: 'center' };
+      summaryCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9E7' } };
+      sheet.getRow(2).height = 22;
+
+      sheet.addRow([]);
+
+      // Table headers
+      const headers = [
+        'N.°',
+        'Nombre del niño',
+        'Edad',
+        'Sexo',
+        'Departamento',
+        'Municipio',
+        'Barrio, corregimiento o vereda',
+        'Nombre del acudiente',
+        'Teléfono',
+        'Observaciones',
+        'Fecha de registro',
+      ];
+      const headerRow = sheet.addRow(headers);
+      headerRow.height = 24;
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF14532D' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFD4A017' } },
+          bottom: { style: 'medium', color: { argb: 'FFD4A017' } },
+          left: { style: 'thin', color: { argb: 'FF1E6B3A' } },
+          right: { style: 'thin', color: { argb: 'FF1E6B3A' } },
+        };
+      });
+
+      // Data rows
+      registros.forEach((nino, idx) => {
+        const row = sheet.addRow([
+          idx + 1,
+          nino.nombre_nino,
+          `${nino.edad} ${nino.edad === 1 ? 'año' : 'años'}`,
+          nino.sexo,
+          nino.departamento,
+          nino.municipio,
+          nino.barrio_vereda,
+          nino.nombre_acudiente,
+          nino.telefono,
+          nino.observaciones || '',
+          formatDateColombia(nino.fecha_registro),
+        ]);
+
+        const isEven = idx % 2 === 1;
+        row.eachCell((cell, colNum) => {
+          cell.font = { name: 'Calibri', size: 10.5, color: { argb: 'FF1C2520' } };
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: colNum === 1 || colNum === 3 || colNum === 4 ? 'center' : 'left',
+            wrapText: true,
+          };
+          if (isEven) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF6F0' } };
+          }
+          cell.border = {
+            bottom: { style: 'thin', color: { argb: 'FFEAE1D3' } },
+            left: { style: 'thin', color: { argb: 'FFF0EAE0' } },
+            right: { style: 'thin', color: { argb: 'FFF0EAE0' } },
+          };
+        });
+      });
+
+      sheet.columns = [
+        { width: 7 },
+        { width: 28 },
+        { width: 11 },
+        { width: 13 },
+        { width: 20 },
+        { width: 20 },
+        { width: 26 },
+        { width: 28 },
+        { width: 16 },
+        { width: 30 },
+        { width: 22 },
+      ];
+
+      const dateSlug = new Date().toISOString().slice(0, 10);
+      const filename = `Registro_Navideno_Ninos_${dateSlug}.xlsx`;
+
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/ninos/:id', async (req, res, next) => {
+    try {
+      const record = await repo.getNinoById(req.params.id);
+      if (!record) {
+        return res.status(404).json({ error: 'No se encontró el registro solicitado.' });
+      }
+      res.json({ record });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/ninos', async (req, res, next) => {
+    try {
+      const validation = validateNinoInput(req.body);
+      if (!validation.valid) {
+        return res.status(400).json({
+          error: 'Por favor complete correctamente todos los campos obligatorios.',
+          errors: validation.errors,
+        });
+      }
+
+      const record = await repo.createNino(validation.data);
+      const [stats, filterOptions] = await Promise.all([
+        repo.getStats(),
+        repo.getFilterOptions(),
+      ]);
+
+      res.status(201).json({
+        record,
+        stats,
+        filterOptions,
+        message: `¡${record.nombre_nino} ha sido registrado correctamente para recibir su regalo navideño!`,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/ninos/:id', async (req, res, next) => {
+    try {
+      const validation = validateNinoInput(req.body);
+      if (!validation.valid) {
+        return res.status(400).json({
+          error: 'Por favor verifique los campos obligatorios antes de guardar cambios.',
+          errors: validation.errors,
+        });
+      }
+
+      const record = await repo.updateNino(req.params.id, validation.data);
+      const [stats, filterOptions] = await Promise.all([
+        repo.getStats(),
+        repo.getFilterOptions(),
+      ]);
+
+      res.json({
+        record,
+        stats,
+        filterOptions,
+        message: `Los datos de ${record.nombre_nino} fueron actualizados correctamente.`,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/ninos/:id', async (req, res, next) => {
+    try {
+      const deleted = await repo.deleteNino(req.params.id);
+      const [stats, filterOptions] = await Promise.all([
+        repo.getStats(),
+        repo.getFilterOptions(),
+      ]);
+
+      res.json({
+        deleted,
+        stats,
+        filterOptions,
+        message: `El registro de ${deleted.nombre_nino} fue eliminado correctamente.`,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}
+
+module.exports = { createNinosRouter };
