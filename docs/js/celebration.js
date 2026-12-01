@@ -139,6 +139,7 @@
   let soundEnabled = false;
   let melodyTimer = null;
   let melodyIdx = 0;
+  let audioUnlocked = false;
 
   function updateSoundButtonUI() {
     if (!btnSound) return;
@@ -156,11 +157,37 @@
     if (!audioCtx) {
       audioCtx = new AudioCtx();
       masterGain = audioCtx.createGain();
-      masterGain.gain.value = 0.22;
+      masterGain.gain.value = 0.28;
       masterGain.connect(audioCtx.destination);
     }
     return audioCtx;
   }
+
+  function unlockAudio() {
+    const ctxAudio = ensureAudioContext();
+    if (!ctxAudio) return;
+    try {
+      if (ctxAudio.state === 'suspended') {
+        const res = ctxAudio.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+      if (!audioUnlocked && typeof ctxAudio.createBuffer === 'function') {
+        const buffer = ctxAudio.createBuffer(1, 1, 22050);
+        const source = ctxAudio.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctxAudio.destination);
+        source.start(0);
+        audioUnlocked = true;
+      }
+    } catch {
+      // Ignorar si el navegador restringe el pre-desbloqueo
+    }
+  }
+
+  // Pre-desbloquear audio en el primer gesto del usuario en la página
+  ['pointerdown', 'touchstart', 'keydown'].forEach((evtName) => {
+    window.addEventListener(evtName, unlockAudio, { once: true, passive: true });
+  });
 
   function playBellTone(freq, durationSec, volume = 0.26, delaySec = 0) {
     if (!audioCtx || !masterGain || !freq) return;
@@ -198,7 +225,7 @@
     if (!audioCtx || !soundEnabled) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, idx) => {
-      playBellTone(f, 0.45, 0.18, idx * 0.075);
+      playBellTone(f, 0.45, 0.2, idx * 0.075);
     });
   }
 
@@ -208,10 +235,10 @@
     melodyIdx = (melodyIdx + 1) % MELODY.length;
 
     if (noteName && NOTE_FREQ[noteName]) {
-      playBellTone(NOTE_FREQ[noteName], durSec, 0.26, 0);
+      playBellTone(NOTE_FREQ[noteName], durSec, 0.28, 0);
     }
     if (bassName && NOTE_FREQ[bassName]) {
-      playBellTone(NOTE_FREQ[bassName], durSec * 1.4, 0.12, 0);
+      playBellTone(NOTE_FREQ[bassName], durSec * 1.4, 0.14, 0);
     }
 
     melodyTimer = window.setTimeout(scheduleNextMelodyNote, Math.max(120, Math.round(durSec * 1000)));
@@ -221,6 +248,14 @@
     if (melodyTimer) {
       clearTimeout(melodyTimer);
       melodyTimer = null;
+    }
+    if (audioCtx && masterGain) {
+      try {
+        masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+        masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      } catch {
+        // Ignorar
+      }
     }
     soundEnabled = false;
     updateSoundButtonUI();
@@ -236,7 +271,19 @@
       if (ctxAudio.state !== 'running') {
         soundEnabled = false;
         updateSoundButtonUI();
+        // Reintento automático si el usuario toca la pantalla durante la celebración
+        stage.addEventListener(
+          'pointerdown',
+          () => {
+            if (isOpen && !soundEnabled) startMusic(false);
+          },
+          { once: true, passive: true }
+        );
         return false;
+      }
+      if (masterGain) {
+        masterGain.gain.cancelScheduledValues(ctxAudio.currentTime);
+        masterGain.gain.setValueAtTime(0.28, ctxAudio.currentTime);
       }
       soundEnabled = true;
       updateSoundButtonUI();
@@ -244,7 +291,7 @@
       melodyIdx = 0;
       if (playFanfare) {
         playSparkleChime();
-        melodyTimer = window.setTimeout(scheduleNextMelodyNote, 520);
+        melodyTimer = window.setTimeout(scheduleNextMelodyNote, 480);
       } else {
         scheduleNextMelodyNote();
       }
@@ -839,6 +886,7 @@
   window.ChristmasCelebration = {
     open,
     close,
+    unlockAudio,
     isOpen: () => isOpen,
   };
 })();

@@ -116,6 +116,19 @@ function createNinosRouter(repo) {
           errors: validation.errors,
         });
       }
+      const current = await repo.getNinoById(req.params.id);
+      if (!current) {
+        return res.status(404).json({ error: 'Registro no encontrado.' });
+      }
+      if (
+        (current.fecha_nacimiento && !validation.data.fecha_nacimiento) ||
+        (current.observaciones && !validation.data.observaciones)
+      ) {
+        return res.status(403).json({
+          error:
+            'No está permitido eliminar información ya registrada. Solo el administrador puede eliminar datos o registros.',
+        });
+      }
       const record = await repo.updateNino(req.params.id, validation.data);
       return res.json({
         ok: true,

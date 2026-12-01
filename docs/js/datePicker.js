@@ -222,6 +222,8 @@
     let viewMonth = selectedParts ? selectedParts.monthIdx : today.monthIdx;
     let mode = 'days'; // 'days' | 'months' | 'years'
     let isOpen = false;
+    let isDisabled = Boolean(inputEl.disabled);
+    let allowClear = true;
 
     function isDateSelectable(parts) {
       return compareParts(parts, minParts) >= 0 && compareParts(parts, today) <= 0;
@@ -229,10 +231,11 @@
 
     function updateTrigger() {
       selectedParts = parseIso(inputEl.value);
+      trigger.disabled = isDisabled;
       if (selectedParts) {
         triggerText.textContent = formatDisplayDate(selectedParts);
         triggerText.classList.remove('dp-placeholder');
-        clearBtn.classList.remove('hidden');
+        clearBtn.classList.toggle('hidden', isDisabled || !allowClear);
       } else {
         triggerText.textContent = placeholder;
         triggerText.classList.add('dp-placeholder');
@@ -266,7 +269,7 @@
           footerHint.textContent = `Niños de 0 a ${maxAge} años`;
           footerHint.classList.remove('has-age');
         }
-        footerClear.classList.remove('hidden');
+        footerClear.classList.toggle('hidden', !allowClear);
       } else {
         footerHint.textContent = `Niños de 0 a ${maxAge} años`;
         footerHint.classList.remove('has-age');
@@ -412,7 +415,7 @@
     }
 
     function open() {
-      if (isOpen) return;
+      if (isDisabled || isOpen) return;
       isOpen = true;
       selectedParts = parseIso(inputEl.value);
       if (selectedParts) {
@@ -558,6 +561,17 @@
       open,
       close,
       focus: () => trigger.focus(),
+      setDisabled(disabled) {
+        isDisabled = Boolean(disabled);
+        inputEl.disabled = isDisabled;
+        if (isDisabled) close();
+        updateTrigger();
+      },
+      setAllowClear(allow) {
+        allowClear = Boolean(allow);
+        updateTrigger();
+        if (isOpen) updateHeaderAndFooter();
+      },
     };
     instances.set(inputEl, api);
     return api;
@@ -568,6 +582,14 @@
     sync(inputEl) {
       const inst = inputEl && instances.get(inputEl);
       if (inst) inst.sync();
+    },
+    setDisabled(inputEl, disabled) {
+      const inst = inputEl && instances.get(inputEl);
+      if (inst) inst.setDisabled(disabled);
+    },
+    setAllowClear(inputEl, allow) {
+      const inst = inputEl && instances.get(inputEl);
+      if (inst) inst.setAllowClear(allow);
     },
   };
 })();

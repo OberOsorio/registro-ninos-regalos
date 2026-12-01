@@ -515,6 +515,18 @@
       errors.telefono = 'Ingrese un número de contacto válido (solo dígitos, entre 7 y 15 números).';
     }
 
+    // Regla de integridad: en modo modificación pública no se puede eliminar información ya registrada
+    if (state.editingId && state.foundRecord) {
+      if (state.foundRecord.fecha_nacimiento && !payload.fecha_nacimiento) {
+        errors.fecha_nacimiento =
+          'No puede eliminar la fecha de nacimiento registrada. Solo el administrador puede eliminar información.';
+      }
+      if (state.foundRecord.observaciones && !payload.observaciones) {
+        errors.observaciones =
+          'No puede eliminar las observaciones registradas. Solo el administrador puede eliminar información.';
+      }
+    }
+
     return { payload, errors, isValid: Object.keys(errors).length === 0 };
   }
 
@@ -522,8 +534,39 @@
   let docLookupSeq = 0;
   let lastLookedUpDoc = '';
 
+  function setRegistrationFieldsLocked(locked) {
+    const isLocked = Boolean(locked);
+    [
+      els.nombreNino,
+      els.sexo,
+      els.municipio,
+      els.barrioInput,
+      els.btnToggleBarrioMode,
+      els.nombreAcudiente,
+      els.telefono,
+      els.observaciones,
+      els.btnSubmitNino,
+    ].forEach((el) => {
+      if (el) el.disabled = isLocked;
+    });
+
+    if (window.BirthDatePicker && els.fechaNacimiento) {
+      window.BirthDatePicker.setDisabled(els.fechaNacimiento, isLocked);
+    }
+    if (barrioPicker) {
+      if (isLocked) {
+        barrioPicker.setDisabled(true, 'Documento ya registrado — presione «Modificar datos»');
+      } else {
+        setBarrioMode(state.useBarrioDropdown, getBarrioValue());
+      }
+    }
+  }
+
   function hideDocLookupBanner() {
     state.foundRecord = null;
+    if (!state.editingId) {
+      setRegistrationFieldsLocked(false);
+    }
     if (!els.docLookupBanner) return;
     els.docLookupBanner.classList.add('hidden');
     els.docLookupBanner.classList.remove('is-editing');
@@ -531,6 +574,7 @@
 
   function showDocFoundBanner(record) {
     state.foundRecord = record;
+    setRegistrationFieldsLocked(true);
     if (!els.docLookupBanner) return;
     const detalles = [
       record.nombre_nino,
@@ -541,10 +585,10 @@
       .join(' · ');
 
     els.docLookupBanner.classList.remove('hidden', 'is-editing');
-    if (els.docLookupIcon) els.docLookupIcon.textContent = '📋';
+    if (els.docLookupIcon) els.docLookupIcon.textContent = '🔒';
     if (els.docLookupTitle) els.docLookupTitle.textContent = 'Este documento ya está registrado';
     if (els.docLookupDesc) {
-      els.docLookupDesc.textContent = `${detalles}. ¿Desea modificar sus datos?`;
+      els.docLookupDesc.textContent = `${detalles}. El registro nuevo se deshabilitó; presione «Modificar datos» si desea actualizar la información.`;
     }
     if (els.btnDocModify) els.btnDocModify.classList.remove('hidden');
     if (els.btnDocCancelEdit) els.btnDocCancelEdit.classList.add('hidden');
@@ -557,12 +601,14 @@
 
     state.editingId = record.id;
     state.foundRecord = record;
+    setRegistrationFieldsLocked(false);
 
     els.tipoDocumento.value = record.tipo_documento || '';
     els.numeroDocumento.value = record.numero_documento || '';
     els.nombreNino.value = record.nombre_nino || '';
     els.fechaNacimiento.value = record.fecha_nacimiento || '';
     if (window.BirthDatePicker) {
+      window.BirthDatePicker.setAllowClear(els.fechaNacimiento, !record.fecha_nacimiento);
       window.BirthDatePicker.sync(els.fechaNacimiento);
     }
     if (record.fecha_nacimiento) {
@@ -602,7 +648,7 @@
       }
       if (els.docLookupDesc) {
         els.docLookupDesc.textContent =
-          'Actualice los campos necesarios y presione «Guardar cambios».';
+          'Solo puede actualizar la información. Eliminar datos o registros es exclusivo del administrador.';
       }
       if (els.btnDocModify) els.btnDocModify.classList.add('hidden');
       if (els.btnDocCancelEdit) els.btnDocCancelEdit.classList.remove('hidden');
@@ -620,10 +666,12 @@
     lastLookedUpDoc = '';
     state.editingId = null;
     hideDocLookupBanner();
+    setRegistrationFieldsLocked(false);
     if (els.btnSubmitLabel) els.btnSubmitLabel.textContent = 'Registrar niño';
     els.btnSubmitNino.classList.remove('is-edit-mode');
     els.ninoForm.reset();
     if (window.BirthDatePicker) {
+      window.BirthDatePicker.setAllowClear(els.fechaNacimiento, true);
       window.BirthDatePicker.sync(els.fechaNacimiento);
     }
     setEdadDisplay('');
@@ -755,6 +803,13 @@
     els.btnSubmitNino.disabled = true;
     const isEditing = Boolean(state.editingId);
     const currentEditingId = state.editingId;
+    if (
+      !isEditing &&
+      window.ChristmasCelebration &&
+      typeof window.ChristmasCelebration.unlockAudio === 'function'
+    ) {
+      window.ChristmasCelebration.unlockAudio();
+    }
     try {
       const res = isEditing
         ? await api.publicUpdateNino(currentEditingId, payload)

@@ -692,6 +692,19 @@ function doPost(e) {
       }
       const existing = registros[existingIdx];
 
+      // Regla de integridad: desde el formulario público no se puede eliminar información ya guardada (solo el administrador puede hacerlo)
+      if (
+        (existing.fecha_nacimiento && !val.data.fecha_nacimiento) ||
+        (existing.observaciones && !val.data.observaciones)
+      ) {
+        return jsonResponse_({
+          ok: false,
+          status: 403,
+          error:
+            'No está permitido eliminar información ya registrada. Solo el administrador puede eliminar datos o registros.',
+        });
+      }
+
       const dupMsg = buscarDuplicado_(registros, val.data, id);
       if (dupMsg) {
         return jsonResponse_({ ok: false, status: 409, error: dupMsg });

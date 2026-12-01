@@ -278,6 +278,26 @@ test('Apps Script Code.gs supports public registration, HMAC admin auth, deliver
   assert.equal(lookupAfter.found, true);
   assert.equal(lookupAfter.record.observaciones, 'Actualizado desde registro');
 
+  // Public update must NOT allow deleting/erasing existing saved info (admin only)
+  const wipeAttempt = post({
+    action: 'public_update',
+    id: lookupHit.record.id,
+    data: {
+      tipo_documento: 'RC',
+      numero_documento: '1067888001',
+      nombre_nino: 'Sofía Hermana',
+      edad: 4,
+      sexo: 'Niña',
+      municipio: 'Montería',
+      barrio_vereda: 'Barrio El Centro',
+      nombre_acudiente: 'Elena Madre',
+      telefono: '3101112233',
+      observaciones: '',
+    },
+  });
+  assert.equal(wipeAttempt.ok, false);
+  assert.equal(wipeAttempt.status, 403);
+
   // 3. Protected listing blocked without valid token
   const unauth = post({ action: 'list' });
   assert.equal(unauth.ok, false);
