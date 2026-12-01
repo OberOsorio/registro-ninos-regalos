@@ -1441,6 +1441,7 @@
 
   els.btnConsultarRegistrados.addEventListener('click', async () => {
     els.listadoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (api.invalidateCache) api.invalidateCache();
     await loadRegistros();
   });
 
@@ -1714,31 +1715,41 @@
   });
 
   // ==========================================================================
-  // Inicialización
+  // Inicialización rápida (sin bloquear el formulario de acceso por Apps Script)
   // ==========================================================================
   async function init() {
     populateAgeSelects();
+
+    // Cargar municipios en segundo plano sin frenar la pantalla de acceso
+    const ubicacionesPromise = api
+      .getUbicaciones()
+      .then(({ ubicaciones }) => {
+        state.ubicaciones = ubicaciones || [];
+        populateDepartamentos();
+      })
+      .catch(() => {
+        // Reintento silencioso si falla la carga inicial
+      });
+
+    // En modo Apps Script sin token guardado, mostrar Acceso Autorizado al instante (0 ms)
+    if (api.getMode && api.getMode() === 'apps-script' && api.hasStoredSession && !api.hasStoredSession()) {
+      showAuthScreen();
+      await ubicacionesPromise;
+      return;
+    }
+
     try {
-      const [{ ubicaciones }, health] = await Promise.all([
-        api.getUbicaciones(),
-        api.checkHealth(),
-      ]);
-      state.ubicaciones = ubicaciones || [];
-      populateDepartamentos();
-
-      if (!health || health.ok !== true) {
-        showAuthScreen();
-        return;
-      }
-
       const session = await api.getSession();
       if (session && session.authenticated) {
+        await ubicacionesPromise;
         await showAppScreen(session);
       } else {
         showAuthScreen();
+        await ubicacionesPromise;
       }
     } catch {
       showAuthScreen();
+      await ubicacionesPromise;
     }
   }
 

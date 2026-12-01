@@ -43,6 +43,14 @@
 
   let ubicacionesCache = null;
   let municipioToDeptMap = null;
+  let appsScriptRowsCache = null;
+  let appsScriptRowsCacheAt = 0;
+  const APPS_SCRIPT_CACHE_TTL_MS = 45000;
+
+  function invalidateAppsScriptCache() {
+    appsScriptRowsCache = null;
+    appsScriptRowsCacheAt = 0;
+  }
 
   function cleanText(value) {
     return String(value ?? '')
@@ -439,6 +447,12 @@
       if (isUnconfiguredStaticHost) return 'unconfigured';
       return 'node-backend';
     },
+    hasStoredSession() {
+      return Boolean(getStoredToken());
+    },
+    invalidateCache() {
+      invalidateAppsScriptCache();
+    },
     getBackendUrl() {
       return configuredApiBase || configuredAppsScriptUrl || window.location.origin;
     },
@@ -483,6 +497,7 @@
     },
 
     async login(usuario, clave) {
+      invalidateAppsScriptCache();
       if (useAppsScriptDirect) {
         const data = await appsScriptRequest(
           'login',
@@ -505,6 +520,7 @@
     },
 
     async logout() {
+      invalidateAppsScriptCache();
       try {
         if (useAppsScriptDirect) {
           return await appsScriptRequest('logout', {});
@@ -563,6 +579,7 @@
     },
 
     async createNino(payload) {
+      invalidateAppsScriptCache();
       if (useAppsScriptDirect) {
         const isAdminSession = Boolean(getStoredToken());
         const action = isAdminSession ? 'create' : 'public_create';
@@ -582,8 +599,22 @@
     async listNinos(filters = {}) {
       if (useAppsScriptDirect) {
         await loadUbicacionesStatic();
-        const res = await appsScriptRequest('list', {});
-        const allRows = (res.registros || []).map(enrichRecord);
+        const now = Date.now();
+        const useCache =
+          !filters.forceRefresh &&
+          Array.isArray(appsScriptRowsCache) &&
+          now - appsScriptRowsCacheAt < APPS_SCRIPT_CACHE_TTL_MS;
+
+        let allRows;
+        if (useCache) {
+          allRows = appsScriptRowsCache;
+        } else {
+          const res = await appsScriptRequest('list', {});
+          allRows = (res.registros || []).map(enrichRecord);
+          appsScriptRowsCache = allRows;
+          appsScriptRowsCacheAt = Date.now();
+        }
+
         const stats = computeStats(allRows);
         const filterOptions = buildFilterOptions(allRows);
         const filtered = applyFiltersAndSort(allRows, filters);
@@ -603,6 +634,10 @@
     async getNinoById(id) {
       if (useAppsScriptDirect) {
         await loadUbicacionesStatic();
+        if (Array.isArray(appsScriptRowsCache)) {
+          const cached = appsScriptRowsCache.find((r) => String(r.id) === String(id));
+          if (cached) return { ok: true, record: cached };
+        }
         const res = await appsScriptRequest('get', { id });
         return { ok: true, record: enrichRecord(res.record) };
       }
@@ -610,6 +645,7 @@
     },
 
     async updateNino(id, payload) {
+      invalidateAppsScriptCache();
       if (useAppsScriptDirect) {
         await loadUbicacionesStatic();
         const res = await appsScriptRequest('update', { id, data: payload });
@@ -625,6 +661,7 @@
     },
 
     async updateEntrega(id, payload) {
+      invalidateAppsScriptCache();
       if (useAppsScriptDirect) {
         await loadUbicacionesStatic();
         const res = await appsScriptRequest('deliver', {
@@ -645,6 +682,7 @@
     },
 
     async deleteNino(id) {
+      invalidateAppsScriptCache();
       if (useAppsScriptDirect) {
         return appsScriptRequest('delete', { id });
       }
@@ -656,8 +694,13 @@
 
       if (useAppsScriptDirect) {
         await loadUbicacionesStatic();
-        const res = await appsScriptRequest('list', {});
-        const allRows = (res.registros || []).map(enrichRecord);
+        let allRows = appsScriptRowsCache;
+        if (!Array.isArray(allRows) || Date.now() - appsScriptRowsCacheAt >= APPS_SCRIPT_CACHE_TTL_MS) {
+          const res = await appsScriptRequest('list', {});
+          allRows = (res.registros || []).map(enrichRecord);
+          appsScriptRowsCache = allRows;
+          appsScriptRowsCacheAt = Date.now();
+        }
         const stats = computeStats(allRows);
         const filtered = applyFiltersAndSort(allRows, filters);
         if (!window.NavidadXlsx || typeof window.NavidadXlsx.downloadNinosXlsx !== 'function') {
