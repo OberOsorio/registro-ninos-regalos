@@ -5,8 +5,7 @@ const { requireAuth } = require('../auth');
 function createUbicacionesRouter(repo) {
   const router = express.Router();
 
-  router.use(requireAuth);
-
+  // Catálogos públicos (sin datos personales) necesarios para el formulario público de registro
   router.get('/ubicaciones', (req, res) => {
     res.json({ ubicaciones });
   });
@@ -22,7 +21,8 @@ function createUbicacionesRouter(repo) {
     }
   });
 
-  router.post('/barrios', async (req, res, next) => {
+  // Administración de opciones configurables: solo acceso autorizado
+  router.post('/barrios', requireAuth, async (req, res, next) => {
     try {
       const result = validateBarrioInput(req.body);
       if (!result.valid) {
@@ -38,7 +38,7 @@ function createUbicacionesRouter(repo) {
     }
   });
 
-  router.delete('/barrios/:id', async (req, res, next) => {
+  router.delete('/barrios/:id', requireAuth, async (req, res, next) => {
     try {
       const deleted = await repo.deleteBarrio(req.params.id);
       res.json({

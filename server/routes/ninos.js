@@ -1,7 +1,7 @@
 const express = require('express');
 const ExcelJS = require('exceljs');
 const { validateNinoInput } = require('../validation');
-const { requireAuth } = require('../auth');
+const { requireAuth, getSessionFromRequest } = require('../auth');
 
 function formatDateColombia(isoString) {
   if (!isoString) return '';
@@ -17,9 +17,47 @@ function formatDateColombia(isoString) {
 function createNinosRouter(repo) {
   const router = express.Router();
 
-  router.use(requireAuth);
+  // Registro público de niños (solo escritura: no expone listado ni datos de otros niños)
+  router.post('/ninos', async (req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const validation = validateNinoInput(req.body);
+      if (!validation.valid) {
+        return res.status(400).json({
+          error: 'Por favor complete correctamente todos los campos obligatorios.',
+          errors: validation.errors,
+        });
+      }
 
-  router.get('/stats', async (req, res, next) => {
+      const record = await repo.createNino(validation.data);
+      const isAuthenticated = Boolean(getSessionFromRequest(req));
+
+      if (isAuthenticated) {
+        const [stats, filterOptions] = await Promise.all([
+          repo.getStats(),
+          repo.getFilterOptions(),
+        ]);
+        return res.status(201).json({
+          ok: true,
+          record,
+          stats,
+          filterOptions,
+          message: `¡${record.nombre_nino} ha sido registrado correctamente para recibir su regalo navideño!`,
+        });
+      }
+
+      return res.status(201).json({
+        ok: true,
+        nombre_nino: record.nombre_nino,
+        message: `¡${record.nombre_nino} ha sido registrado correctamente para recibir su regalo navideño!`,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Todas las consultas, estadísticas, edición, eliminación y exportación son privadas
+  router.get('/stats', requireAuth, async (req, res, next) => {
     try {
       const stats = await repo.getStats();
       res.json({ stats });
@@ -28,7 +66,7 @@ function createNinosRouter(repo) {
     }
   });
 
-  router.get('/ninos', async (req, res, next) => {
+  router.get('/ninos', requireAuth, async (req, res, next) => {
     try {
       const filters = {
         search: req.query.search || '',
@@ -56,7 +94,7 @@ function createNinosRouter(repo) {
     }
   });
 
-  router.get('/ninos/export/excel', async (req, res, next) => {
+  router.get('/ninos/export/excel', requireAuth, async (req, res, next) => {
     try {
       const filters = {
         search: req.query.search || '',
@@ -80,7 +118,6 @@ function createNinosRouter(repo) {
         views: [{ state: 'frozen', ySplit: 4 }],
       });
 
-      // Title banner row
       sheet.mergeCells('A1:K1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = 'REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS';
@@ -89,7 +126,6 @@ function createNinosRouter(repo) {
       titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
       sheet.getRow(1).height = 30;
 
-      // Summary metadata row
       sheet.mergeCells('A2:K2');
       const summaryCell = sheet.getCell('A2');
       summaryCell.value =
@@ -103,7 +139,6 @@ function createNinosRouter(repo) {
 
       sheet.addRow([]);
 
-      // Table headers
       const headers = [
         'N.°',
         'Nombre del niño',
@@ -131,7 +166,6 @@ function createNinosRouter(repo) {
         };
       });
 
-      // Data rows
       registros.forEach((nino, idx) => {
         const row = sheet.addRow([
           idx + 1,
@@ -196,7 +230,7 @@ function createNinosRouter(repo) {
     }
   });
 
-  router.get('/ninos/:id', async (req, res, next) => {
+  router.get('/ninos/:id', requireAuth, async (req, res, next) => {
     try {
       const record = await repo.getNinoById(req.params.id);
       if (!record) {
@@ -208,34 +242,7 @@ function createNinosRouter(repo) {
     }
   });
 
-  router.post('/ninos', async (req, res, next) => {
-    try {
-      const validation = validateNinoInput(req.body);
-      if (!validation.valid) {
-        return res.status(400).json({
-          error: 'Por favor complete correctamente todos los campos obligatorios.',
-          errors: validation.errors,
-        });
-      }
-
-      const record = await repo.createNino(validation.data);
-      const [stats, filterOptions] = await Promise.all([
-        repo.getStats(),
-        repo.getFilterOptions(),
-      ]);
-
-      res.status(201).json({
-        record,
-        stats,
-        filterOptions,
-        message: `¡${record.nombre_nino} ha sido registrado correctamente para recibir su regalo navideño!`,
-      });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  router.put('/ninos/:id', async (req, res, next) => {
+  router.put('/ninos/:id', requireAuth, async (req, res, next) => {
     try {
       const validation = validateNinoInput(req.body);
       if (!validation.valid) {
@@ -262,7 +269,7 @@ function createNinosRouter(repo) {
     }
   });
 
-  router.delete('/ninos/:id', async (req, res, next) => {
+  router.delete('/ninos/:id', requireAuth, async (req, res, next) => {
     try {
       const deleted = await repo.deleteNino(req.params.id);
       const [stats, filterOptions] = await Promise.all([

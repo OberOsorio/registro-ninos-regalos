@@ -43,9 +43,42 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
 
   let sessionCookie = '';
 
-  await t.test('1. Protects personal data endpoints before authentication', async () => {
-    const res = await fetch(`${ctx.baseUrl}/api/ninos`);
-    assert.equal(res.status, 401);
+  await t.test('1. Protects listing/stats/export while allowing public registration without PII leak', async () => {
+    const listRes = await fetch(`${ctx.baseUrl}/api/ninos`);
+    assert.equal(listRes.status, 401);
+
+    const statsRes = await fetch(`${ctx.baseUrl}/api/stats`);
+    assert.equal(statsRes.status, 401);
+
+    const excelRes = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`);
+    assert.equal(excelRes.status, 401);
+
+    // Public catalog works without login
+    const ubiRes = await fetch(`${ctx.baseUrl}/api/ubicaciones`);
+    assert.equal(ubiRes.status, 200);
+    const ubiBody = await ubiRes.json();
+    assert.ok(Array.isArray(ubiBody.ubicaciones) && ubiBody.ubicaciones.length === 33);
+
+    // Public registration works without login and does NOT leak stats or record list
+    const pubReg = await fetch(`${ctx.baseUrl}/api/ninos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre_nino: 'Lucía Vargas Publica',
+        edad: 3,
+        sexo: 'Femenino',
+        departamento: 'Atlántico',
+        municipio: 'Barranquilla',
+        barrio_vereda: 'Barrio El Prado',
+        nombre_acudiente: 'Elena Vargas',
+        telefono: '3001112233',
+      }),
+    });
+    assert.equal(pubReg.status, 201);
+    const pubBody = await pubReg.json();
+    assert.equal(pubBody.ok, true);
+    assert.equal(pubBody.stats, undefined);
+    assert.equal(pubBody.record, undefined);
 
     const health = await fetch(`${ctx.baseUrl}/api/health`);
     assert.equal(health.status, 200);
@@ -123,8 +156,8 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(r1.status, 201);
     const d1 = await r1.json();
     sofiaId = d1.record.id;
-    assert.equal(d1.stats.total, 1);
-    assert.equal(d1.stats.de0a5, 1);
+    assert.equal(d1.stats.total, 2);
+    assert.equal(d1.stats.de0a5, 2);
     assert.equal(d1.stats.de6a11, 0);
 
     // Duplicate attempt (different accents/casing/spaces) MUST be blocked with 409
@@ -163,8 +196,8 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(r2.status, 201);
     const d2 = await r2.json();
     mateoId = d2.record.id;
-    assert.equal(d2.stats.total, 2);
-    assert.equal(d2.stats.de0a5, 1);
+    assert.equal(d2.stats.total, 3);
+    assert.equal(d2.stats.de0a5, 2);
     assert.equal(d2.stats.de6a11, 1);
 
     // Third child aged 14 in another department
@@ -185,7 +218,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(r3.status, 201);
     const d3 = await r3.json();
     camilaId = d3.record.id;
-    assert.equal(d3.stats.total, 3);
+    assert.equal(d3.stats.total, 4);
     assert.equal(d3.stats.de12a17, 1);
   });
 
@@ -239,8 +272,8 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     const dUpd = await upd.json();
     assert.equal(dUpd.record.edad, 7);
     assert.equal(dUpd.record.barrio_vereda, 'Barrio El Poblado');
-    assert.equal(dUpd.stats.total, 3);
-    assert.equal(dUpd.stats.de0a5, 0);
+    assert.equal(dUpd.stats.total, 4);
+    assert.equal(dUpd.stats.de0a5, 1);
     assert.equal(dUpd.stats.de6a11, 2);
   });
 
@@ -288,8 +321,8 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     await wb.xlsx.load(buffer);
     const sheet = wb.getWorksheet('Niños Registrados');
     assert.ok(sheet);
-    // Row 1 title, Row 2 summary, Row 3 blank, Row 4 header, Rows 5-7 data (3 children)
-    assert.equal(sheet.rowCount, 7);
+    // Row 1 title, Row 2 summary, Row 3 blank, Row 4 header, Rows 5-8 data (4 children)
+    assert.equal(sheet.rowCount, 8);
   });
 
   await t.test('9. Deletes a child record and updates statistics', async () => {
@@ -299,7 +332,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     });
     assert.equal(del.status, 200);
     const dDel = await del.json();
-    assert.equal(dDel.stats.total, 2);
+    assert.equal(dDel.stats.total, 3);
     assert.equal(dDel.stats.de12a17, 0);
   });
 

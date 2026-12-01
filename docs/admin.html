@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="Panel privado de consulta y gestión del Registro Navideño de Niños." />
+  <title>🎄 Panel de Registrados — Registro Navideño de Niños 🎁</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Copos de nieve discretos y animados -->
+  <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Encabezado oficial solo visible al imprimir -->
+  <div class="print-only-header" aria-hidden="true">
+    <div class="print-title">REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS</div>
+    <div class="print-subtitle">Una Navidad llena de alegría, ilusión y regalos para nuestros niños</div>
+    <div id="print-meta" class="print-meta"></div>
+  </div>
+
+  <div class="page-wrapper">
+    <!-- Encabezado Navideño Hero -->
+    <header class="hero-header no-print">
+      <div class="hero-topbar">
+        <div class="hero-status-left">
+          <span class="badge-secure" id="db-provider-badge" title="Estado de almacenamiento y protección de datos">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <span id="db-provider-text">Acceso privado</span>
+          </span>
+        </div>
+
+        <div class="hero-status-right">
+          <button type="button" id="btn-toggle-snow" class="btn-topbar" title="Activar o pausar copos de nieve" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" />
+            </svg>
+            <span>Nieve</span>
+          </button>
+
+          <button type="button" id="btn-toggle-privacy" class="btn-topbar hidden" title="Ocultar parcialmente teléfonos y nombres en pantalla" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span id="privacy-btn-label">Modo privacidad</span>
+          </button>
+
+          <button type="button" id="btn-logout" class="btn-topbar btn-topbar-logout hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-content">
+        <div class="hero-ornament-line" aria-hidden="true">
+          <span class="ornament-rule"></span>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" class="gold-star">
+            <path d="M12 2l2.4 6.6L21 9.2l-5.2 4.3 1.7 6.5L12 16.4 6.5 20l1.7-6.5L3 9.2l6.6-.6L12 2z" />
+          </svg>
+          <span class="ornament-rule"></span>
+        </div>
+        <h1 class="hero-title">🎄 REGISTRO NAVIDEÑO DE NIÑOS 🎁</h1>
+        <p class="hero-subtitle">Una Navidad llena de alegría, ilusión y regalos para nuestros niños</p>
+      </div>
+    </header>
+
+    <!-- Vista de Acceso Privado (Sin pistas visibles de credenciales) -->
+    <main id="auth-view" class="auth-container hidden no-print" aria-label="Acceso privado">
+      <section class="auth-card">
+        <div class="auth-card-icon" aria-hidden="true">
+          <svg width="42" height="42" viewBox="0 0 48 48" fill="none">
+            <rect x="8" y="21" width="32" height="21" rx="6" fill="#14532D" />
+            <path d="M15 21V15a9 9 0 0 1 18 0v6" stroke="#D4A017" stroke-width="3.5" stroke-linecap="round" />
+            <path d="M24 28v6" stroke="#FFFDF9" stroke-width="3" stroke-linecap="round" />
+            <circle cx="24" cy="28" r="2.5" fill="#D4A017" />
+            <path d="M16 10c-2-3-6-3-7-1 2 2 5 2 7 1z" fill="#B91C1C" />
+            <path d="M32 10c2-3 6-3 7-1-2 2-5 2-7 1z" fill="#B91C1C" />
+          </svg>
+        </div>
+
+        <h2 class="auth-title">Acceso Autorizado</h2>
+        <p class="auth-desc">
+          Ingrese sus credenciales para consultar, editar y exportar el listado de niños registrados.
+        </p>
+
+        <form id="login-form" class="auth-form" novalidate>
+          <div class="form-group">
+            <label for="login-usuario" class="form-label">Usuario</label>
+            <input
+              type="text"
+              id="login-usuario"
+              name="usuario"
+              class="form-control"
+              placeholder="Ingrese su usuario"
+              autocomplete="username"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="login-clave" class="form-label">Contraseña</label>
+            <div class="password-wrapper">
+              <input
+                type="password"
+                id="login-clave"
+                name="clave"
+                class="form-control"
+                placeholder="Ingrese su contraseña"
+                autocomplete="current-password"
+                required
+              />
+              <button type="button" id="btn-toggle-pass" class="btn-icon-inline" aria-label="Mostrar u ocultar contraseña">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="login-error" class="inline-alert inline-alert-error hidden" role="alert"></div>
+
+          <button type="submit" id="btn-login-submit" class="btn btn-primary btn-full">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+              <polyline points="10 17 15 12 10 7" />
+              <line x1="15" y1="12" x2="3" y2="12" />
+            </svg>
+            <span>Ingresar</span>
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Panel Privado de Registrados (Solo visible tras iniciar sesión) -->
+    <main id="app-view" class="app-main hidden">
+      <!-- PANEL PRINCIPAL: Tarjetas Estadísticas -->
+      <section class="stats-section no-print" aria-label="Estadísticas de niños registrados">
+        <div class="stats-grid">
+          <button type="button" class="stat-card stat-card-red" data-stat-filter="" title="Ver todos los niños registrados">
+            <div class="stat-icon stat-icon-red" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                <rect x="6" y="15" width="24" height="16" rx="3" fill="#B91C1C" />
+                <rect x="4" y="11" width="28" height="5" rx="2" fill="#DC2626" />
+                <rect x="16" y="11" width="4" height="20" fill="#FACC15" />
+                <path d="M18 11c-2.5-4.5-8-5-8-1.8 0 2.2 3.5 2.5 8 1.8z" fill="#FACC15" />
+                <path d="M18 11c2.5-4.5 8-5 8-1.8 0 2.2-3.5 2.5-8 1.8z" fill="#FACC15" />
+              </svg>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Total de niños registrados</span>
+              <span class="stat-value" id="stat-total">0</span>
+              <span class="stat-meta" id="stat-total-meta">Listos para su regalo navideño</span>
+            </div>
+          </button>
+
+          <button type="button" class="stat-card stat-card-green" data-stat-filter="0-5" title="Filtrar niños de 0 a 5 años">
+            <div class="stat-icon stat-icon-green" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                <polygon points="18,4 9,16 14,16 7,25 29,25 22,16 27,16" fill="#166534" />
+                <rect x="15.5" y="25" width="5" height="6" rx="1" fill="#854D0E" />
+                <circle cx="18" cy="4.5" r="2.2" fill="#FACC15" />
+                <circle cx="15" cy="14" r="1.4" fill="#EF4444" />
+                <circle cx="21" cy="18" r="1.4" fill="#FACC15" />
+                <circle cx="14" cy="21.5" r="1.4" fill="#FFFFFF" />
+                <circle cx="22" cy="22" r="1.4" fill="#EF4444" />
+              </svg>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Niños de 0 a 5 años</span>
+              <span class="stat-value" id="stat-0-5">0</span>
+              <span class="stat-meta" id="stat-0-5-meta">Primera infancia · 0%</span>
+            </div>
+          </button>
+
+          <button type="button" class="stat-card stat-card-gold" data-stat-filter="6-11" title="Filtrar niños de 6 a 11 años">
+            <div class="stat-icon stat-icon-gold" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                <rect x="15" y="5" width="6" height="4" rx="1" fill="#B45309" />
+                <circle cx="18" cy="20" r="11" fill="#D4A017" />
+                <path d="M8.5 18c3 2.5 16 2.5 19 0" stroke="#FFFDF9" stroke-width="2" stroke-linecap="round" />
+                <path d="M18 13l1.3 3.2 3.4.3-2.6 2.2.8 3.3-2.9-1.8-2.9 1.8.8-3.3-2.6-2.2 3.4-.3L18 13z" fill="#FEF9C3" />
+              </svg>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Niños de 6 a 11 años</span>
+              <span class="stat-value" id="stat-6-11">0</span>
+              <span class="stat-meta" id="stat-6-11-meta">Infancia escolar · 0%</span>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- LISTADO DE NIÑOS REGISTRADOS (Primero en el panel privado) -->
+      <section id="listado-section" class="card table-card" aria-labelledby="listado-heading">
+        <div class="card-header table-header no-print">
+          <div class="card-header-title">
+            <span class="section-icon section-icon-green" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="13" y2="17" />
+              </svg>
+            </span>
+            <div>
+              <h2 id="listado-heading" class="card-title">Listado de Niños Registrados</h2>
+              <p class="card-subtitle" id="listado-counter">Cargando registros...</p>
+            </div>
+          </div>
+
+          <div class="table-export-actions">
+            <button type="button" id="btn-export-excel" class="btn btn-green">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Exportar a Excel</span>
+            </button>
+
+            <button type="button" id="btn-print-list" class="btn btn-gold">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+              <span>Imprimir listado</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Buscador y Filtros -->
+        <div class="filters-bar no-print" aria-label="Buscador y filtros">
+          <div class="filter-search">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="search"
+              id="filter-search"
+              class="form-control search-input"
+              placeholder="Buscar por nombre del niño o acudiente..."
+              aria-label="Buscar por nombre"
+            />
+          </div>
+
+          <select id="filter-edad" class="form-control form-select filter-select" aria-label="Filtrar por edad">
+            <option value="">Edad: Todas</option>
+            <optgroup label="Por rango">
+              <option value="0-5">0 a 5 años</option>
+              <option value="6-11">6 a 11 años</option>
+              <option value="12-17">12 a 17 años</option>
+            </optgroup>
+            <optgroup label="Edad exacta" id="filter-edad-exact"></optgroup>
+          </select>
+
+          <select id="filter-sexo" class="form-control form-select filter-select" aria-label="Filtrar por sexo">
+            <option value="">Sexo: Todos</option>
+            <option value="Masculino">Masculino</option>
+            <option value="Femenino">Femenino</option>
+          </select>
+
+          <select id="filter-departamento" class="form-control form-select filter-select" aria-label="Filtrar por departamento">
+            <option value="">Departamento: Todos</option>
+          </select>
+
+          <select id="filter-ubicacion" class="form-control form-select filter-select" aria-label="Filtrar por barrio o vereda">
+            <option value="">Ubicación: Todas</option>
+          </select>
+
+          <button type="button" id="btn-clear-filters" class="btn btn-outline btn-sm hidden">
+            Limpiar filtros
+          </button>
+        </div>
+
+        <!-- Tabla Responsiva -->
+        <div class="table-responsive">
+          <table class="ninos-table" id="ninos-table">
+            <thead>
+              <tr>
+                <th class="col-num">N.°</th>
+                <th>Nombre del niño</th>
+                <th class="col-edad">Edad</th>
+                <th class="col-sexo">Sexo</th>
+                <th>Barrio o vereda</th>
+                <th>Nombre del acudiente</th>
+                <th>Teléfono</th>
+                <th>Fecha de registro</th>
+                <th class="col-actions no-print">Acciones</th>
+                <th class="print-only-col">Entregado / Firma</th>
+              </tr>
+            </thead>
+            <tbody id="ninos-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Estado vacío -->
+        <div id="empty-state" class="empty-state hidden">
+          <div class="empty-illustration" aria-hidden="true">
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="30" fill="#FEF9E7" stroke="#E9C86B" stroke-width="2" />
+              <polygon points="32,12 20,28 26,28 17,42 47,42 38,28 44,28" fill="#166534" />
+              <rect x="29" y="42" width="6" height="8" rx="1.5" fill="#854D0E" />
+              <circle cx="32" cy="12" r="3" fill="#D4A017" />
+              <rect x="37" y="40" width="12" height="10" rx="2" fill="#B91C1C" />
+              <rect x="42" y="40" width="2" height="10" fill="#FACC15" />
+            </svg>
+          </div>
+          <h3 id="empty-title" class="empty-title">Aún no hay niños registrados</h3>
+          <p id="empty-desc" class="empty-desc">
+            Los registros realizados en la página principal o desde el formulario inferior aparecerán aquí.
+          </p>
+          <button type="button" id="btn-empty-reset-filters" class="btn btn-green-soft hidden">
+            Mostrar todos los registros
+          </button>
+        </div>
+      </section>
+
+      <!-- FORMULARIO DE GESTIÓN (Registrar / Editar / Configurar Barrios) -->
+      <section id="registro-section" class="card form-card no-print" aria-labelledby="form-heading">
+        <div class="card-header">
+          <div class="card-header-title">
+            <span class="section-icon section-icon-red" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                <path d="M20 12v10H4V12" />
+                <rect x="2" y="7" width="20" height="5" rx="1" />
+                <line x1="12" y1="22" x2="12" y2="7" />
+                <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
+                <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
+              </svg>
+            </span>
+            <div>
+              <h2 id="form-heading" class="card-title">Registrar o Editar Niño</h2>
+              <p class="card-subtitle">Agregue un nuevo niño, edite un registro existente o configure la lista de barrios y veredas.</p>
+            </div>
+          </div>
+
+          <button type="button" id="btn-consultar-registrados" class="btn btn-green-soft">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            <span>Consultar registrados</span>
+          </button>
+        </div>
+
+        <!-- Aviso de modo edición -->
+        <div id="edit-mode-banner" class="edit-banner hidden" role="status">
+          <div class="edit-banner-text">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+            <span id="edit-banner-label">Editando registro...</span>
+          </div>
+          <button type="button" id="btn-cancel-edit" class="btn-link-cancel">Cancelar edición</button>
+        </div>
+
+        <div id="form-alert" class="inline-alert hidden" role="alert"></div>
+
+        <form id="nino-form" class="registro-form" novalidate>
+          <input type="hidden" id="editing-id" value="" />
+
+          <div class="form-grid">
+            <div class="form-group form-group-span-2">
+              <label for="nombre_nino" class="form-label">
+                Nombre completo del niño <span class="required-mark">*</span>
+              </label>
+              <input
+                type="text"
+                id="nombre_nino"
+                name="nombre_nino"
+                class="form-control"
+                placeholder="Ej. Sofía Martínez Gómez"
+                maxlength="140"
+                autocomplete="off"
+                required
+              />
+              <span class="field-error" id="err-nombre_nino"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="edad" class="form-label">
+                Edad <span class="required-mark">*</span>
+              </label>
+              <select id="edad" name="edad" class="form-control form-select" required>
+                <option value="">Seleccione la edad...</option>
+              </select>
+              <span class="field-error" id="err-edad"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="sexo" class="form-label">
+                Sexo <span class="required-mark">*</span>
+              </label>
+              <select id="sexo" name="sexo" class="form-control form-select" required>
+                <option value="">Seleccione el sexo...</option>
+                <option value="Masculino">Masculino</option>
+                <option value="Femenino">Femenino</option>
+              </select>
+              <span class="field-error" id="err-sexo"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="departamento" class="form-label">
+                Departamento <span class="required-mark">*</span>
+              </label>
+              <select id="departamento" name="departamento" class="form-control form-select" required>
+                <option value="">Seleccione un departamento...</option>
+              </select>
+              <span class="field-error" id="err-departamento"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="municipio" class="form-label">
+                Municipio <span class="required-mark">*</span>
+              </label>
+              <select id="municipio" name="municipio" class="form-control form-select" disabled required>
+                <option value="">Primero seleccione un departamento...</option>
+              </select>
+              <span class="field-error" id="err-municipio"></span>
+            </div>
+
+            <div class="form-group form-group-span-2">
+              <div class="label-row">
+                <label for="barrio_vereda_input" id="barrio_vereda_label" class="form-label">
+                  Barrio, corregimiento o vereda <span class="required-mark">*</span>
+                </label>
+                <div class="label-actions">
+                  <button type="button" id="btn-toggle-barrio-mode" class="btn-chip hidden">
+                    Usar lista
+                  </button>
+                  <button type="button" id="btn-config-barrios" class="btn-chip btn-chip-gold" title="Configurar opciones predeterminadas de barrios, corregimientos o veredas">
+                    ⚙ Configurar lista
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                id="barrio_vereda_input"
+                name="barrio_vereda"
+                class="form-control"
+                placeholder="Ej. Barrio El Centro, Vereda La Palma o Corregimiento San José"
+                maxlength="140"
+                autocomplete="off"
+                required
+              />
+
+              <select
+                id="barrio_vereda_select"
+                class="form-control form-select hidden"
+                aria-label="Barrio, corregimiento o vereda"
+              >
+                <option value="">Seleccione barrio, corregimiento o vereda...</option>
+              </select>
+
+              <span class="field-error" id="err-barrio_vereda"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="nombre_acudiente" class="form-label">
+                Nombre del padre, madre o acudiente <span class="required-mark">*</span>
+              </label>
+              <input
+                type="text"
+                id="nombre_acudiente"
+                name="nombre_acudiente"
+                class="form-control"
+                placeholder="Ej. María Gómez Pérez"
+                maxlength="140"
+                autocomplete="off"
+                required
+              />
+              <span class="field-error" id="err-nombre_acudiente"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="telefono" class="form-label">
+                Número de contacto <span class="required-mark">*</span>
+              </label>
+              <input
+                type="tel"
+                id="telefono"
+                name="telefono"
+                class="form-control"
+                inputmode="numeric"
+                pattern="[0-9]{7,15}"
+                placeholder="Ej. 3104567890"
+                maxlength="15"
+                autocomplete="off"
+                required
+              />
+              <span class="field-error" id="err-telefono"></span>
+            </div>
+
+            <div class="form-group form-group-span-2">
+              <label for="observaciones" class="form-label">
+                Observaciones <span class="optional-tag">(opcional)</span>
+              </label>
+              <textarea
+                id="observaciones"
+                name="observaciones"
+                class="form-control form-textarea"
+                rows="2"
+                maxlength="500"
+                placeholder="Ej. Preferencia de juguete, talla o nota especial para la entrega..."
+              ></textarea>
+              <span class="field-error" id="err-observaciones"></span>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-submit-nino" class="btn btn-primary btn-lg">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span id="btn-submit-label">Registrar niño</span>
+            </button>
+
+            <button type="button" id="btn-limpiar-form" class="btn btn-outline btn-lg">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="M19 6l-1 14H6L5 6" />
+              </svg>
+              <span>Limpiar formulario</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <!-- Pie de página -->
+    <footer class="site-footer no-print">
+      <div class="footer-content">
+        <span>🎄 <strong>Registro Navideño de Niños</strong> · Panel privado de organización de regalos</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL DE CONFIRMACIÓN DE ELIMINACIÓN -->
+  <div id="delete-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-icon modal-icon-danger" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      </div>
+      <h3 id="delete-modal-title" class="modal-title">¿Eliminar este registro?</h3>
+      <p id="delete-modal-desc" class="modal-desc">
+        Esta acción eliminará permanentemente los datos del niño seleccionado.
+      </p>
+      <div id="delete-modal-summary" class="delete-summary-box"></div>
+      <div class="modal-actions">
+        <button type="button" id="btn-delete-cancel" class="btn btn-outline">Cancelar</button>
+        <button type="button" id="btn-delete-confirm" class="btn btn-danger">Sí, eliminar registro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PARA CONFIGURAR LISTA DE BARRIOS, CORREGIMIENTOS O VEREDAS -->
+  <div id="barrios-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="barrios-modal-title">
+    <div class="modal-card">
+      <div class="modal-header-row">
+        <div>
+          <h3 id="barrios-modal-title" class="modal-title">Configurar Barrios, Corregimientos o Veredas</h3>
+          <p class="modal-subtitle">Agregue ubicaciones predeterminadas para mostrarlas como lista desplegable en el formulario.</p>
+        </div>
+        <button type="button" id="btn-barrios-close" class="btn-modal-close" aria-label="Cerrar ventana">&times;</button>
+      </div>
+
+      <form id="barrio-add-form" class="barrio-add-form">
+        <div class="form-group">
+          <label for="barrio-new-nombre" class="form-label">Nombre del barrio, corregimiento o vereda</label>
+          <input
+            type="text"
+            id="barrio-new-nombre"
+            class="form-control"
+            placeholder="Ej. Vereda El Progreso"
+            maxlength="120"
+            required
+          />
+        </div>
+
+        <div class="barrio-scope-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="barrio-scope-current" checked />
+            <span id="barrio-scope-label">Asociar al departamento y municipio seleccionados en el formulario</span>
+          </label>
+        </div>
+
+        <div id="barrios-modal-error" class="inline-alert inline-alert-error hidden" role="alert"></div>
+
+        <button type="submit" class="btn btn-green">
+          + Agregar a la lista
+        </button>
+      </form>
+
+      <div class="barrios-list-wrapper">
+        <h4 class="barrios-list-title">Opciones configuradas</h4>
+        <ul id="barrios-config-list" class="barrios-config-list"></ul>
+        <p id="barrios-config-empty" class="barrios-empty-text hidden">
+          Aún no ha agregado opciones. Al agregar una o más, podrá seleccionarlas desde una lista desplegable.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor de notificaciones (Toasts) -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script src="./js/snow.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

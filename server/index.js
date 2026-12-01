@@ -43,6 +43,10 @@ function createApp(options = {}) {
   const publicDir = path.resolve(__dirname, '../docs');
   app.use(express.static(publicDir, { index: 'index.html' }));
 
+  app.get('/admin', (req, res) => {
+    res.sendFile(path.join(publicDir, 'admin.html'));
+  });
+
   // Fallback to index.html for root/unknown non-API paths
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) {

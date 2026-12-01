@@ -105,6 +105,54 @@ body {
   padding: 18px 20px 44px;
 }
 
+.page-wrapper-public {
+  max-width: 980px;
+}
+
+.page-wrapper-public .hero-title {
+  font-size: clamp(1.45rem, 3.1vw, 2.35rem);
+}
+
+.success-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, #f0fdf4, #fef9e7);
+  border: 1.5px solid #86efac;
+  border-left: 5px solid var(--green-700);
+  border-radius: var(--radius-md);
+  padding: 18px 22px;
+  margin-bottom: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.success-card-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.success-card-body {
+  flex: 1;
+  min-width: 220px;
+}
+
+.success-card-title {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--green-900);
+}
+
+.success-card-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--green-800);
+  font-weight: 500;
+}
+
 /* ============================================================================
    Encabezado Hero Navideño
    ============================================================================ */

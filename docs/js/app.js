@@ -856,15 +856,14 @@
   // ==========================================================================
   // Control de Autenticación y Vistas
   // ==========================================================================
-  function showAuthScreen(usingDefaultCredentials = false) {
+  function showAuthScreen() {
     state.authenticated = false;
     state.user = null;
     els.appView.classList.add('hidden');
     els.authView.classList.remove('hidden');
     els.btnLogout.classList.add('hidden');
     els.btnTogglePrivacy.classList.add('hidden');
-    els.dbProviderText.textContent = 'Acceso restringido · Protección de datos';
-    els.devCredentialsHint.classList.toggle('hidden', !usingDefaultCredentials);
+    els.dbProviderText.textContent = 'Acceso privado · Protección de datos';
     els.loginUsuario.focus();
   }
 

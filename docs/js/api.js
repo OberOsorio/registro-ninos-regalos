@@ -5,8 +5,8 @@
     session: 'rnav_gh_session_v1',
   };
 
-  const DEMO_USER = 'coordinador';
-  const DEMO_PASS = 'Navidad2026!';
+  // Hash SHA-256 de las credenciales en modo estático (nunca texto plano en la interfaz)
+  const STATIC_AUTH_HASH = '2d809603ca0bb5d0c487827613811cd840052df58caaf956c0a24b0cfde6452e';
 
   let modePromise = null;
   let ubicacionesCache = null;
@@ -56,11 +56,18 @@
     return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
+  async function sha256Hex(text) {
+    const data = new TextEncoder().encode(text);
+    const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
   async function detectMode() {
     if (modePromise) return modePromise;
 
     modePromise = (async () => {
-      // GitHub Pages y archivos locales siempre operan en modo estático persistente
       if (
         window.location.protocol === 'file:' ||
         window.location.hostname.endsWith('github.io')
@@ -85,7 +92,7 @@
           }
         }
       } catch {
-        // Sin servidor Node activo: activar modo estático
+        // Sin servidor Node activo: activar modo estático persistente
       }
       return 'static';
     })();
@@ -145,7 +152,7 @@
     const raw = sessionStorage.getItem(STORAGE_KEYS.session);
     if (!raw) {
       throw makeHttpError(
-        'Acceso restringido. Inicie sesión para consultar o gestionar los registros de los niños.',
+        'Acceso restringido. Inicie sesión para consultar o gestionar los registros.',
         401
       );
     }
@@ -364,7 +371,6 @@
       return;
     }
 
-    // Respaldo CSV UTF-8 compatible con Excel si no hay conexión al CDN
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const csvLines = [headers.map(escapeCsv).join(','), ...dataRows.map((r) => r.map(escapeCsv).join(','))];
     const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -392,7 +398,6 @@
         return {
           authenticated: false,
           provider: 'github-pages',
-          usingDefaultCredentials: true,
         };
       }
       const session = JSON.parse(raw);
@@ -401,7 +406,6 @@
         user: session.user,
         role: 'coordinador',
         provider: 'github-pages',
-        usingDefaultCredentials: true,
       };
     },
 
@@ -413,17 +417,18 @@
           body: JSON.stringify({ usuario, clave }),
         });
       }
-      if (String(usuario || '').trim() !== DEMO_USER || String(clave || '') !== DEMO_PASS) {
+      const candidateHash = await sha256Hex(`${String(usuario || '').trim()}:${String(clave || '')}`);
+      if (candidateHash !== STATIC_AUTH_HASH) {
         throw makeHttpError('Usuario o contraseña incorrectos.', 401);
       }
-      const session = { user: DEMO_USER, role: 'coordinador', iat: Date.now() };
+      const session = { user: String(usuario).trim(), role: 'coordinador', iat: Date.now() };
       sessionStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
       return {
         authenticated: true,
         user: session.user,
         role: session.role,
         provider: 'github-pages',
-        message: '¡Bienvenido al Registro Navideño de Niños!',
+        message: '¡Bienvenido al panel de registrados!',
       };
     },
 
@@ -436,22 +441,22 @@
       return { authenticated: false, message: 'Sesión cerrada correctamente.' };
     },
 
+    // Público (solo catálogo geográfico sin datos personales)
     async getUbicaciones() {
       const mode = await detectMode();
       if (mode === 'backend') {
         return backendRequest('./api/ubicaciones', { method: 'GET' });
       }
-      requireStaticAuth();
       const ubicaciones = await loadStaticUbicaciones();
       return { ubicaciones };
     },
 
+    // Público (solo lista desplegable configurable)
     async listBarrios(params = {}) {
       const mode = await detectMode();
       if (mode === 'backend') {
         return backendRequest(`./api/barrios${buildQuery(params)}`, { method: 'GET' });
       }
-      requireStaticAuth();
       const all = readJson(STORAGE_KEYS.barrios, []).sort((a, b) =>
         a.nombre.localeCompare(b.nombre, 'es')
       );
@@ -468,6 +473,7 @@
       return { barrios };
     },
 
+    // Solo administrador
     async createBarrio(payload) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -512,6 +518,7 @@
       };
     },
 
+    // Solo administrador
     async deleteBarrio(id) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -526,32 +533,7 @@
       return { deleted, message: `"${deleted.nombre}" eliminado de la lista configurable.` };
     },
 
-    async listNinos(filters = {}) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest(`./api/ninos${buildQuery(filters)}`, { method: 'GET' });
-      }
-      requireStaticAuth();
-      const all = readJson(STORAGE_KEYS.ninos, []);
-      const registros = filterStaticRows(all, filters);
-      return {
-        registros,
-        stats: computeStats(all),
-        filterOptions: computeFilterOptions(all),
-        totalFiltrados: registros.length,
-      };
-    },
-
-    async getStats() {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/stats', { method: 'GET' });
-      }
-      requireStaticAuth();
-      const all = readJson(STORAGE_KEYS.ninos, []);
-      return { stats: computeStats(all) };
-    },
-
+    // Público (solo escritura: guarda un registro sin exponer datos de otros niños)
     async createNino(payload) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -560,7 +542,6 @@
           body: JSON.stringify(payload),
         });
       }
-      requireStaticAuth();
       const valid = validateStaticNino(payload);
       const all = readJson(STORAGE_KEYS.ninos, []);
 
@@ -587,13 +568,41 @@
       writeJson(STORAGE_KEYS.ninos, all);
 
       return {
-        record,
-        stats: computeStats(all),
-        filterOptions: computeFilterOptions(all),
+        ok: true,
+        nombre_nino: record.nombre_nino,
         message: `¡${record.nombre_nino} ha sido registrado correctamente para recibir su regalo navideño!`,
       };
     },
 
+    // Solo administrador
+    async listNinos(filters = {}) {
+      const mode = await detectMode();
+      if (mode === 'backend') {
+        return backendRequest(`./api/ninos${buildQuery(filters)}`, { method: 'GET' });
+      }
+      requireStaticAuth();
+      const all = readJson(STORAGE_KEYS.ninos, []);
+      const registros = filterStaticRows(all, filters);
+      return {
+        registros,
+        stats: computeStats(all),
+        filterOptions: computeFilterOptions(all),
+        totalFiltrados: registros.length,
+      };
+    },
+
+    // Solo administrador
+    async getStats() {
+      const mode = await detectMode();
+      if (mode === 'backend') {
+        return backendRequest('./api/stats', { method: 'GET' });
+      }
+      requireStaticAuth();
+      const all = readJson(STORAGE_KEYS.ninos, []);
+      return { stats: computeStats(all) };
+    },
+
+    // Solo administrador
     async updateNino(id, payload) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -639,6 +648,7 @@
       };
     },
 
+    // Solo administrador
     async deleteNino(id) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -661,6 +671,7 @@
       };
     },
 
+    // Solo administrador
     async exportExcel(filters = {}) {
       const mode = await detectMode();
       if (mode === 'backend') {
