@@ -12,15 +12,12 @@
 
   const els = {
     btnToggleSnow: document.getElementById('btn-toggle-snow'),
-    serviceStatusAlert: document.getElementById('service-status-alert'),
     successBanner: document.getElementById('success-banner'),
     successBannerMsg: document.getElementById('success-banner-msg'),
     btnDismissSuccess: document.getElementById('btn-dismiss-success'),
     formAlert: document.getElementById('form-alert'),
     ninoForm: document.getElementById('nino-form'),
 
-    consentRow: document.getElementById('consent-row'),
-    autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
     nombreNino: document.getElementById('nombre_nino'),
@@ -210,14 +207,12 @@
       'nombre_acudiente',
       'telefono',
       'observaciones',
-      'autorizacion_datos',
     ].forEach((id) => {
       const el = document.getElementById(`err-${id}`);
       if (el) el.textContent = '';
     });
 
     [
-      els.consentRow,
       els.tipoDocumento,
       els.numeroDocumento,
       els.nombreNino,
@@ -251,7 +246,6 @@
       nombre_acudiente: els.nombreAcudiente,
       telefono: els.telefono,
       observaciones: els.observaciones,
-      autorizacion_datos: els.consentRow,
     };
 
     let firstInvalid = null;
@@ -261,9 +255,7 @@
       const inputEl = map[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) {
-          firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
-        }
+        if (!firstInvalid) firstInvalid = inputEl;
       }
     });
     if (firstInvalid) firstInvalid.focus();
@@ -291,7 +283,6 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
-      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
     if (!payload.tipo_documento) {
@@ -322,9 +313,6 @@
     }
     if (!/^[0-9]{7,15}$/.test(payload.telefono)) {
       errors.telefono = 'Ingrese un número de contacto válido (solo dígitos, entre 7 y 15 números).';
-    }
-    if (!payload.autorizacion_datos) {
-      errors.autorizacion_datos = 'Confirme la autorización de tratamiento de datos para continuar.';
     }
 
     return { payload, errors, isValid: Object.keys(errors).length === 0 };
@@ -415,7 +403,6 @@
         throw new Error('No se recibió confirmación del guardado en Google Sheets.');
       }
       resetForm();
-      els.serviceStatusAlert.classList.add('hidden');
       els.successBannerMsg.textContent =
         res.message || 'El niño fue registrado correctamente para recibir su regalo navideño.';
       els.successBanner.classList.remove('hidden');
@@ -440,22 +427,10 @@
   async function init() {
     populateAges();
     try {
-      const [{ ubicaciones }, health] = await Promise.all([
-        api.getUbicaciones(),
-        api.checkHealth(),
-      ]);
+      const { ubicaciones } = await api.getUbicaciones();
       state.ubicaciones = ubicaciones || [];
       populateDepartamentos();
-
-      if (!health || health.ok !== true) {
-        els.serviceStatusAlert.textContent =
-          `⚠️ ${(health && health.error) || 'Servicio desconectado del servidor de Google Sheets.'} ` +
-          'En este momento no se confirmarán registros hasta restablecer la conexión.';
-        els.serviceStatusAlert.classList.remove('hidden');
-      } else {
-        els.serviceStatusAlert.classList.add('hidden');
-        await refreshBarrios();
-      }
+      await refreshBarrios();
     } catch {
       showToast('No se pudieron cargar las ubicaciones.', 'error');
     }

@@ -52,7 +52,6 @@
     btnTogglePrivacy: document.getElementById('btn-toggle-privacy'),
     privacyBtnLabel: document.getElementById('privacy-btn-label'),
     btnLogout: document.getElementById('btn-logout'),
-    adminServiceAlert: document.getElementById('admin-service-alert'),
     authView: document.getElementById('auth-view'),
     appView: document.getElementById('app-view'),
 
@@ -90,8 +89,6 @@
     btnCancelEdit: document.getElementById('btn-cancel-edit'),
     formAlert: document.getElementById('form-alert'),
 
-    consentRow: document.getElementById('consent-row'),
-    autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
     nombreNino: document.getElementById('nombre_nino'),
@@ -437,14 +434,12 @@
       'nombre_acudiente',
       'telefono',
       'observaciones',
-      'autorizacion_datos',
     ].forEach((id) => {
       const errEl = document.getElementById(`err-${id}`);
       if (errEl) errEl.textContent = '';
     });
 
     [
-      els.consentRow,
       els.tipoDocumento,
       els.numeroDocumento,
       els.nombreNino,
@@ -478,7 +473,6 @@
       nombre_acudiente: els.nombreAcudiente,
       telefono: els.telefono,
       observaciones: els.observaciones,
-      autorizacion_datos: els.consentRow,
     };
 
     let firstInvalid = null;
@@ -488,9 +482,7 @@
       const inputEl = controlMap[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) {
-          firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
-        }
+        if (!firstInvalid) firstInvalid = inputEl;
       }
     });
 
@@ -519,7 +511,6 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
-      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
     if (!payload.tipo_documento) errors.tipo_documento = 'Seleccione el tipo de documento.';
@@ -546,9 +537,6 @@
     }
     if (!/^[0-9]{7,15}$/.test(payload.telefono)) {
       errors.telefono = 'Ingrese un número de contacto válido (solo dígitos, entre 7 y 15 números).';
-    }
-    if (!payload.autorizacion_datos) {
-      errors.autorizacion_datos = 'Confirme la autorización de tratamiento de datos del acudiente.';
     }
 
     return { payload, errors, isValid: Object.keys(errors).length === 0 };
@@ -578,7 +566,6 @@
     state.editingId = record.id;
     els.editingId.value = record.id;
 
-    els.autorizacionDatos.checked = true;
     els.tipoDocumento.value = record.tipo_documento || '';
     els.numeroDocumento.value = record.numero_documento || '';
     els.nombreNino.value = record.nombre_nino;
@@ -987,7 +974,6 @@
         pageSize: state.pagination.pageSize,
       });
 
-      els.adminServiceAlert.classList.add('hidden');
       renderStats(data.stats);
       renderFilterOptions(data.filterOptions);
       if (data.pagination) {
@@ -1003,8 +989,6 @@
         showAuthScreen();
         return;
       }
-      els.adminServiceAlert.textContent = `⚠️ ${err.message || 'No fue posible consultar Google Sheets.'}`;
-      els.adminServiceAlert.classList.remove('hidden');
       showToast(err.message || 'Error al cargar los registros desde Google Sheets.', 'error');
     }
   }
@@ -1756,10 +1740,6 @@
       populateDepartamentos();
 
       if (!health || health.ok !== true) {
-        els.adminServiceAlert.textContent = `⚠️ ${
-          (health && health.error) || 'No hay conexión con el servidor conectado a Google Sheets.'
-        }`;
-        els.adminServiceAlert.classList.remove('hidden');
         showAuthScreen();
         return;
       }

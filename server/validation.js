@@ -126,7 +126,6 @@ function validateNinoInput(raw = {}) {
   const nombre_acudiente = cleanText(raw.nombre_acudiente);
   const telefono = cleanPhone(raw.telefono);
   const observaciones = cleanText(raw.observaciones).slice(0, 500);
-  const autorizacion_datos = raw.autorizacion_datos === true || raw.autorizacion_datos === 'true';
 
   if (!TIPOS_DOCUMENTO_VALIDOS.has(tipo_documento)) {
     errors.tipo_documento = 'Seleccione un tipo de documento válido.';
@@ -184,11 +183,6 @@ function validateNinoInput(raw = {}) {
 
   if (!telefono || !/^[0-9]{7,15}$/.test(telefono)) {
     errors.telefono = 'Ingrese un número de contacto numérico válido (entre 7 y 15 dígitos).';
-  }
-
-  if (!autorizacion_datos) {
-    errors.autorizacion_datos =
-      'Debe confirmar la autorización de tratamiento de datos del acudiente para registrar al menor.';
   }
 
   if (Object.keys(errors).length > 0) {

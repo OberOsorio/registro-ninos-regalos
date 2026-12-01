@@ -72,25 +72,6 @@ test('Full-stack API: auth, CORS, delivery control, stats 0-5 & 6-12, sorting, p
     assert.equal(removedLookup.status, 404);
 
     // Public registration requires data authorization and does NOT leak stats or record list
-    const noConsent = await fetch(`${ctx.baseUrl}/api/ninos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tipo_documento: 'RC',
-        numero_documento: '1067000111',
-        nombre_nino: 'Lucía Vargas Pública',
-        edad: 3,
-        sexo: 'Niña',
-        departamento: 'Córdoba',
-        municipio: 'Cotorra',
-        barrio_vereda: 'Barrio El Centro',
-        nombre_acudiente: 'Elena Vargas',
-        telefono: '3001112233',
-        autorizacion_datos: false,
-      }),
-    });
-    assert.equal(noConsent.status, 400);
-
     const pubReg = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -105,7 +86,6 @@ test('Full-stack API: auth, CORS, delivery control, stats 0-5 & 6-12, sorting, p
         barrio_vereda: 'Barrio El Centro',
         nombre_acudiente: 'Elena Vargas',
         telefono: '3001112233',
-        autorizacion_datos: true,
       }),
     });
     assert.equal(pubReg.status, 201);
