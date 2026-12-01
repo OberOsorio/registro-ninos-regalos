@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261201n" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261201o" />
   <link rel="stylesheet" href="./css/celebration.css?v=20261201i" />
 </head>
 <body>
@@ -212,7 +212,7 @@
             <!-- Barrio, corregimiento o vereda -->
             <div class="form-group form-group-span-2">
               <div class="label-row">
-                <label for="barrio_vereda_select" id="barrio_vereda_label" class="form-label">
+                <label for="barrio_vereda_trigger" id="barrio_vereda_label" class="form-label">
                   Barrio, corregimiento o vereda <span class="required-mark">*</span>
                 </label>
                 <div class="label-actions">
@@ -222,16 +222,7 @@
                 </div>
               </div>
 
-              <select
-                id="barrio_vereda_select"
-                name="barrio_vereda_select"
-                class="form-control form-select"
-                aria-label="Barrio, corregimiento o vereda"
-                disabled
-                required
-              >
-                <option value="">Primero seleccione un municipio...</option>
-              </select>
+              <div id="barrio_vereda_picker"></div>
 
               <input
                 type="text"
@@ -554,6 +545,7 @@
   <script src="./js/celebration.js?v=20261201i"></script>
   <script src="./js/config.js?v=20261201i"></script>
   <script src="./js/api.js?v=20261201i"></script>
-  <script src="./js/registro.js?v=20261201n"></script>
+  <script src="./js/barrioPicker.js?v=20261201o"></script>
+  <script src="./js/registro.js?v=20261201o"></script>
 </body>
 </html>

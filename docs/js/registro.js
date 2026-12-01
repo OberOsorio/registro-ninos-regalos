@@ -29,7 +29,7 @@
     municipio: document.getElementById('municipio'),
     barrioLabel: document.getElementById('barrio_vereda_label'),
     barrioInput: document.getElementById('barrio_vereda_input'),
-    barrioSelect: document.getElementById('barrio_vereda_select'),
+    barrioPickerEl: document.getElementById('barrio_vereda_picker'),
     btnToggleBarrioMode: document.getElementById('btn-toggle-barrio-mode'),
     nombreAcudiente: document.getElementById('nombre_acudiente'),
     telefono: document.getElementById('telefono'),
@@ -185,8 +185,22 @@
     }
   }
 
+  const barrioPicker = window.BarrioPicker.create({
+    container: els.barrioPickerEl,
+    onChange: () => {
+      const errEl = document.getElementById('err-barrio_vereda');
+      if (errEl) errEl.textContent = '';
+    },
+    onManualRequest: (typedText) => {
+      setBarrioMode(false, typedText || '');
+      els.barrioInput.focus();
+    },
+  });
+
   function getBarrioValue() {
-    return state.useBarrioDropdown ? els.barrioSelect.value.trim() : els.barrioInput.value.trim();
+    return state.useBarrioDropdown
+      ? String(barrioPicker.getValue() || '').trim()
+      : els.barrioInput.value.trim();
   }
 
   function buildBarrioGroups(municipio) {
@@ -200,7 +214,7 @@
         .trim();
 
     const groups = [];
-    const pushGroup = (label, list) => {
+    const pushGroup = (meta, list) => {
       const items = [];
       for (const raw of list || []) {
         const name = String(raw || '').trim();
@@ -209,17 +223,49 @@
         seen.add(k);
         items.push(name);
       }
-      if (items.length > 0) groups.push({ label, items });
+      if (items.length > 0) groups.push({ ...meta, items });
     };
 
     if (entry) {
-      pushGroup('Barrios y cabecera urbana', entry.barrios);
-      pushGroup('Corregimientos y centros poblados', entry.corregimientos);
-      pushGroup('Veredas', entry.veredas);
+      pushGroup(
+        {
+          id: 'barrios',
+          label: 'Barrios y cabecera urbana',
+          shortLabel: 'Barrios',
+          badgeLabel: 'Barrio',
+        },
+        entry.barrios
+      );
+      pushGroup(
+        {
+          id: 'corregimientos',
+          label: 'Corregimientos y centros poblados',
+          shortLabel: 'Corregimientos',
+          badgeLabel: 'Corregimiento',
+        },
+        entry.corregimientos
+      );
+      pushGroup(
+        {
+          id: 'veredas',
+          label: 'Veredas',
+          shortLabel: 'Veredas',
+          badgeLabel: 'Vereda',
+        },
+        entry.veredas
+      );
     }
 
     const customNames = (state.barriosConfig || []).map((b) => b && b.nombre).filter(Boolean);
-    pushGroup('Otras ubicaciones agregadas', customNames);
+    pushGroup(
+      {
+        id: 'otros',
+        label: 'Otras ubicaciones agregadas',
+        shortLabel: 'Otros',
+        badgeLabel: 'Otro',
+      },
+      customNames
+    );
 
     const allNames = groups.flatMap((g) => g.items);
     return { groups, allNames };
@@ -236,11 +282,8 @@
       els.barrioInput.classList.add('hidden');
       els.barrioInput.required = false;
       els.barrioInput.value = '';
-      els.barrioSelect.classList.remove('hidden');
-      els.barrioSelect.required = true;
-      els.barrioSelect.disabled = true;
-      els.barrioSelect.innerHTML = '<option value="">Primero seleccione un municipio...</option>';
-      els.barrioLabel.setAttribute('for', 'barrio_vereda_select');
+      els.barrioPickerEl.classList.remove('hidden');
+      barrioPicker.setDisabled(true, 'Primero seleccione un municipio...');
       return;
     }
 
@@ -250,7 +293,7 @@
       els.btnToggleBarrioMode.classList.remove('hidden');
       els.btnToggleBarrioMode.textContent = state.useBarrioDropdown
         ? 'Escribir manualmente'
-        : 'Usar lista desplegable';
+        : 'Usar lista organizada';
     } else {
       els.btnToggleBarrioMode.classList.add('hidden');
     }
@@ -258,38 +301,11 @@
     if (state.useBarrioDropdown) {
       els.barrioInput.classList.add('hidden');
       els.barrioInput.required = false;
-      els.barrioSelect.classList.remove('hidden');
-      els.barrioSelect.required = true;
-      els.barrioSelect.disabled = false;
-      els.barrioLabel.setAttribute('for', 'barrio_vereda_select');
-
-      els.barrioSelect.innerHTML =
-        '<option value="">Seleccione barrio, corregimiento o vereda...</option>';
-
-      for (const group of groups) {
-        const optgroup = document.createElement('optgroup');
-        optgroup.label = group.label;
-        for (const name of group.items) {
-          const opt = document.createElement('option');
-          opt.value = name;
-          opt.textContent = name;
-          optgroup.appendChild(opt);
-        }
-        els.barrioSelect.appendChild(optgroup);
-      }
-
-      const otherOpt = document.createElement('option');
-      otherOpt.value = '__OTRO__';
-      otherOpt.textContent = '✏️ Otro (escribir manualmente)...';
-      els.barrioSelect.appendChild(otherOpt);
-
-      if (valueToSet && allNames.includes(valueToSet)) {
-        els.barrioSelect.value = valueToSet;
-      }
+      els.barrioPickerEl.classList.remove('hidden');
+      barrioPicker.setGroups(groups, valueToSet && allNames.includes(valueToSet) ? valueToSet : '');
     } else {
-      els.barrioSelect.classList.add('hidden');
-      els.barrioSelect.required = false;
-      els.barrioSelect.disabled = false;
+      barrioPicker.close();
+      els.barrioPickerEl.classList.add('hidden');
       els.barrioInput.classList.remove('hidden');
       els.barrioInput.required = true;
       els.barrioLabel.setAttribute('for', 'barrio_vereda_input');
@@ -366,12 +382,12 @@
       els.departamento,
       els.municipio,
       els.barrioInput,
-      els.barrioSelect,
       els.nombreAcudiente,
       els.telefono,
       els.observaciones,
     ].forEach((el) => el && el.classList.remove('is-invalid'));
 
+    barrioPicker.setInvalid(false);
     els.formAlert.classList.add('hidden');
     els.formAlert.textContent = '';
   }
@@ -386,7 +402,7 @@
       sexo: els.sexo,
       departamento: els.departamento,
       municipio: els.municipio,
-      barrio_vereda: state.useBarrioDropdown ? els.barrioSelect : els.barrioInput,
+      barrio_vereda: state.useBarrioDropdown ? barrioPicker : els.barrioInput,
       nombre_acudiente: els.nombreAcudiente,
       telefono: els.telefono,
       observaciones: els.observaciones,
@@ -398,9 +414,14 @@
       if (errEl) errEl.textContent = msg;
       const inputEl = map[field];
       if (inputEl) {
-        inputEl.classList.add('is-invalid');
-        const focusTarget = field === 'edad' ? els.fechaNacimiento : inputEl;
-        if (!firstInvalid && focusTarget && !focusTarget.disabled) firstInvalid = focusTarget;
+        if (inputEl === barrioPicker) {
+          barrioPicker.setInvalid(true);
+          if (!firstInvalid) firstInvalid = barrioPicker;
+        } else {
+          inputEl.classList.add('is-invalid');
+          const focusTarget = field === 'edad' ? els.fechaNacimiento : inputEl;
+          if (!firstInvalid && focusTarget && !focusTarget.disabled) firstInvalid = focusTarget;
+        }
       }
     });
     if (firstInvalid) firstInvalid.focus();
@@ -500,13 +521,6 @@
 
   els.municipio.addEventListener('change', () => {
     refreshBarrios();
-  });
-
-  els.barrioSelect.addEventListener('change', () => {
-    if (els.barrioSelect.value === '__OTRO__') {
-      setBarrioMode(false, '');
-      els.barrioInput.focus();
-    }
   });
 
   els.btnToggleBarrioMode.addEventListener('click', () => {
