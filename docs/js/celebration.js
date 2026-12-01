@@ -14,11 +14,13 @@
   const balloonsHost = document.getElementById('celebration-balloons');
   const nameEl = document.getElementById('celebration-child-name');
   const btnAnother = document.getElementById('btn-celebration-another');
+  const autoCloseFill = document.getElementById('celebration-autoclose-fill');
   const btnSound = document.getElementById('btn-celebration-sound');
   const soundLabel = document.getElementById('celebration-sound-label');
   const soundIconOn = document.getElementById('celebration-sound-icon-on');
   const soundIconOff = document.getElementById('celebration-sound-icon-off');
 
+  const DEFAULT_AUTO_CLOSE_MS = 9000;
   const BULB_COLORS = ['gold', 'red', 'green', 'amber', 'ice'];
   const CONFETTI_COLORS = [
     '#facc15',
@@ -32,8 +34,11 @@
   ];
 
   let isOpen = false;
+  let isClosing = false;
   let onRegisterAnotherCb = null;
   let stageTimers = [];
+  let autoCloseTimer = null;
+  let closeTransitionTimer = null;
   let rafId = null;
   let lastTime = 0;
   let width = 0;
@@ -658,6 +663,14 @@
   function clearStageTimers() {
     stageTimers.forEach((id) => clearTimeout(id));
     stageTimers = [];
+    if (autoCloseTimer) {
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = null;
+    }
+    if (closeTransitionTimer) {
+      clearTimeout(closeTransitionTimer);
+      closeTransitionTimer = null;
+    }
   }
 
   function handleResize() {
@@ -666,9 +679,13 @@
     buildGarland();
   }
 
-  function open(childName, { onRegisterAnother } = {}) {
+  function open(childName, { onRegisterAnother, autoCloseMs = DEFAULT_AUTO_CLOSE_MS } = {}) {
+    // Evitar doble activación por un mismo registro
+    if (isOpen || isClosing) return;
+
     clearStageTimers();
     isOpen = true;
+    isClosing = false;
     onRegisterAnotherCb = typeof onRegisterAnother === 'function' ? onRegisterAnother : null;
 
     const cleanName = String(childName || '').trim();
@@ -681,8 +698,12 @@
       window.SnowController.setEnabled(false);
     }
 
-    // Resetear estados cinematográficos
+    // Resetear estados cinematográficos y barra de regreso automático
     stage.classList.remove('hidden', 'is-closing', 'is-entering', 'is-visible', 'stage-2', 'stage-3', 'stage-4');
+    if (autoCloseFill) {
+      autoCloseFill.classList.remove('is-running');
+      autoCloseFill.style.setProperty('--autoclose-ms', `${autoCloseMs}ms`);
+    }
     document.documentElement.classList.add('celebration-lock');
     document.body.classList.add('celebration-active');
 
@@ -703,6 +724,11 @@
     // Primer momento (0 ms): transición cinematográfica a pantalla completa
     requestAnimationFrame(() => {
       stage.classList.add('is-entering', 'is-visible');
+      if (autoCloseFill && autoCloseMs > 0) {
+        // Forzar reflow para reiniciar la animación lineal con precisión
+        void autoCloseFill.offsetWidth;
+        autoCloseFill.classList.add('is-running');
+      }
     });
 
     // Intentar iniciar música navideña suave (el envío del formulario es gesto del usuario)
@@ -733,20 +759,36 @@
         if (btnAnother) btnAnother.focus({ preventScroll: true });
       }, 820)
     );
+
+    // Temporizador de regreso automático al formulario limpio (por defecto 9 segundos)
+    const duration = Number(autoCloseMs);
+    if (Number.isFinite(duration) && duration > 0) {
+      autoCloseTimer = window.setTimeout(() => {
+        autoCloseTimer = null;
+        close();
+      }, duration);
+    }
   }
 
   function close() {
-    if (!isOpen) return;
+    if (!isOpen || isClosing) return;
     isOpen = false;
+    isClosing = true;
     clearStageTimers();
     stopMusic();
 
+    if (autoCloseFill) {
+      autoCloseFill.classList.remove('is-running');
+    }
     stage.classList.add('is-closing');
 
     const cb = onRegisterAnotherCb;
     onRegisterAnotherCb = null;
 
-    window.setTimeout(() => {
+    closeTransitionTimer = window.setTimeout(() => {
+      closeTransitionTimer = null;
+      isClosing = false;
+
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = null;

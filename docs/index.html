@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261201h" />
-  <link rel="stylesheet" href="./css/celebration.css?v=20261201h" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261201i" />
+  <link rel="stylesheet" href="./css/celebration.css?v=20261201i" />
 </head>
 <body>
   <!-- Animaciones navideñas a pantalla completa (aura festiva, guirnalda de luces y nieve/estrellas) -->
@@ -530,18 +530,24 @@
       </div>
     </div>
 
-    <!-- Botón de Acción Inferior -->
+    <!-- Botón de Acción Inferior + Indicador sutil de regreso automático -->
     <div class="celebration-footer celeb-reveal" style="--rdelay: 0.62s">
       <button type="button" id="btn-celebration-another" class="celebration-cta-btn">
         <span>🎁 REGISTRAR OTRO NIÑO</span>
       </button>
+      <div class="celebration-autoclose" aria-hidden="true">
+        <div class="celebration-autoclose-track">
+          <div id="celebration-autoclose-fill" class="celebration-autoclose-fill"></div>
+        </div>
+        <span class="celebration-autoclose-text">Volviendo al formulario automáticamente...</span>
+      </div>
     </div>
   </section>
 
-  <script src="./js/snow.js?v=20261201h"></script>
-  <script src="./js/celebration.js?v=20261201h"></script>
-  <script src="./js/config.js?v=20261201h"></script>
-  <script src="./js/api.js?v=20261201h"></script>
-  <script src="./js/registro.js?v=20261201h"></script>
+  <script src="./js/snow.js?v=20261201i"></script>
+  <script src="./js/celebration.js?v=20261201i"></script>
+  <script src="./js/config.js?v=20261201i"></script>
+  <script src="./js/api.js?v=20261201i"></script>
+  <script src="./js/registro.js?v=20261201i"></script>
 </body>
 </html>

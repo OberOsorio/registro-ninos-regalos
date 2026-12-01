@@ -469,7 +469,9 @@
         typeof window.ChristmasCelebration.open === 'function'
       ) {
         window.ChristmasCelebration.open(registeredChildName, {
+          autoCloseMs: 9000,
           onRegisterAnother: () => {
+            resetForm();
             window.scrollTo({ top: 0, behavior: 'smooth' });
             els.tipoDocumento.focus();
           },
