@@ -56,9 +56,12 @@ test('Full-stack API: auth, CORS, delivery control, stats 0-5 & 6-12, sorting, p
 
     // CORS allowlist for GitHub Pages
     const corsRes = await fetch(`${ctx.baseUrl}/api/health`, {
-      headers: { Origin: 'https://oberosorio.github.io' },
+      headers: { Origin: 'https://registro-de-regalos-navideno.github.io' },
     });
-    assert.equal(corsRes.headers.get('access-control-allow-origin'), 'https://oberosorio.github.io');
+    assert.equal(
+      corsRes.headers.get('access-control-allow-origin'),
+      'https://registro-de-regalos-navideno.github.io'
+    );
     assert.equal(corsRes.headers.get('access-control-allow-credentials'), 'true');
     const health = await corsRes.json();
     assert.equal(health.columns, 16);

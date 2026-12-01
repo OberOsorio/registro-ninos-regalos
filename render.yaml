@@ -10,7 +10,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: CORS_ORIGIN
-        value: https://oberosorio.github.io
+        value: https://registro-de-regalos-navideno.github.io
       - key: GOOGLE_SHEETS_SPREADSHEET_ID
         value: 1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q
       - key: GOOGLE_SHEETS_TAB_NAME

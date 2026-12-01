@@ -59,7 +59,7 @@ function parseCorsOrigins() {
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
-  const defaults = ['https://oberosorio.github.io'];
+  const defaults = ['https://registro-de-regalos-navideno.github.io'];
   return [...new Set([...defaults, ...configured])];
 }
 
