@@ -158,19 +158,19 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
       const rows = data || [];
       let de0a5 = 0;
       let de6a11 = 0;
-      let de12a17 = 0;
+      let de12 = 0;
 
       for (const row of rows) {
         if (row.edad >= 0 && row.edad <= 5) de0a5 += 1;
         else if (row.edad >= 6 && row.edad <= 11) de6a11 += 1;
-        else if (row.edad >= 12 && row.edad <= 17) de12a17 += 1;
+        else if (row.edad === 12) de12 += 1;
       }
 
       return {
         total: rows.length,
         de0a5,
         de6a11,
-        de12a17,
+        de12,
       };
     },
 

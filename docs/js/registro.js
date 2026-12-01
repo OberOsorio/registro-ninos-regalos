@@ -55,9 +55,12 @@
     }, 3800);
   }
 
+  const DEFAULT_DEPARTAMENTO = 'Córdoba';
+  const MAX_EDAD = 12;
+
   function populateAges() {
     els.edad.innerHTML = '<option value="">Seleccione la edad...</option>';
-    for (let age = 0; age <= 17; age += 1) {
+    for (let age = 0; age <= MAX_EDAD; age += 1) {
       const opt = document.createElement('option');
       opt.value = String(age);
       opt.textContent = `${age} ${age === 1 ? 'año' : 'años'}`;
@@ -72,6 +75,10 @@
       opt.value = item.departamento;
       opt.textContent = item.departamento;
       els.departamento.appendChild(opt);
+    }
+    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
+      els.departamento.value = DEFAULT_DEPARTAMENTO;
+      populateMunicipios(DEFAULT_DEPARTAMENTO);
     }
   }
 
@@ -242,10 +249,15 @@
 
     const errors = {};
     if (payload.nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
-    if (payload.edad === '' || !Number.isInteger(payload.edad) || payload.edad < 0 || payload.edad > 17)
-      errors.edad = 'Seleccione una edad de 0 a 17 años.';
-    if (!['Masculino', 'Femenino'].includes(payload.sexo))
-      errors.sexo = 'Seleccione el sexo del niño.';
+    if (
+      payload.edad === '' ||
+      !Number.isInteger(payload.edad) ||
+      payload.edad < 0 ||
+      payload.edad > MAX_EDAD
+    )
+      errors.edad = 'Seleccione una edad de 0 a 12 años.';
+    if (!['Niño', 'Niña'].includes(payload.sexo))
+      errors.sexo = 'Seleccione si es Niño o Niña.';
     if (!payload.departamento) errors.departamento = 'Seleccione el departamento.';
     if (!payload.municipio) errors.municipio = 'Seleccione el municipio.';
     if (!payload.barrio_vereda || payload.barrio_vereda === '__OTRO__' || payload.barrio_vereda.length < 2)
@@ -261,7 +273,12 @@
   function resetForm() {
     clearErrors();
     els.ninoForm.reset();
-    populateMunicipios('');
+    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
+      els.departamento.value = DEFAULT_DEPARTAMENTO;
+      populateMunicipios(DEFAULT_DEPARTAMENTO);
+    } else {
+      populateMunicipios('');
+    }
     refreshBarrios();
   }
 

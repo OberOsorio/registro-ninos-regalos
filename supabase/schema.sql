@@ -16,8 +16,8 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE IF NOT EXISTS public.ninos_navidad (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   nombre_nino TEXT NOT NULL CHECK (char_length(trim(nombre_nino)) >= 2),
-  edad INTEGER NOT NULL CHECK (edad >= 0 AND edad <= 17),
-  sexo TEXT NOT NULL CHECK (sexo IN ('Masculino', 'Femenino')),
+  edad INTEGER NOT NULL CHECK (edad >= 0 AND edad <= 12),
+  sexo TEXT NOT NULL CHECK (sexo IN ('Niño', 'Niña')),
   departamento TEXT NOT NULL CHECK (char_length(trim(departamento)) >= 2),
   municipio TEXT NOT NULL CHECK (char_length(trim(municipio)) >= 2),
   barrio_vereda TEXT NOT NULL CHECK (char_length(trim(barrio_vereda)) >= 2),

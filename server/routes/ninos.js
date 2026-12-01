@@ -131,7 +131,7 @@ function createNinosRouter(repo) {
       summaryCell.value =
         `Exportado: ${formatDateColombia(new Date().toISOString())}   |   ` +
         `Registros en este archivo: ${registros.length}   |   ` +
-        `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12-17 años: ${stats.de12a17})`;
+        `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12 años: ${stats.de12})`;
       summaryCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF14532D' } };
       summaryCell.alignment = { vertical: 'middle', horizontal: 'center' };
       summaryCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9E7' } };

@@ -38,8 +38,8 @@ function applyFiltersInMemory(rows, filters = {}) {
       result = result.filter((r) => r.edad >= 0 && r.edad <= 5);
     } else if (edadFilter === '6-11') {
       result = result.filter((r) => r.edad >= 6 && r.edad <= 11);
-    } else if (edadFilter === '12-17') {
-      result = result.filter((r) => r.edad >= 12 && r.edad <= 17);
+    } else if (edadFilter === '12') {
+      result = result.filter((r) => r.edad === 12);
     } else {
       const exact = Number(edadFilter);
       if (Number.isInteger(exact)) {
@@ -80,8 +80,8 @@ function createSqliteRepository(dbPath) {
     CREATE TABLE IF NOT EXISTS ninos_navidad (
       id TEXT PRIMARY KEY,
       nombre_nino TEXT NOT NULL,
-      edad INTEGER NOT NULL CHECK (edad >= 0 AND edad <= 17),
-      sexo TEXT NOT NULL CHECK (sexo IN ('Masculino', 'Femenino')),
+      edad INTEGER NOT NULL CHECK (edad >= 0 AND edad <= 12),
+      sexo TEXT NOT NULL CHECK (sexo IN ('Niño', 'Niña')),
       departamento TEXT NOT NULL,
       municipio TEXT NOT NULL,
       barrio_vereda TEXT NOT NULL,
@@ -244,7 +244,7 @@ function createSqliteRepository(dbPath) {
             COUNT(*) AS total,
             COALESCE(SUM(CASE WHEN edad BETWEEN 0 AND 5 THEN 1 ELSE 0 END), 0) AS de0a5,
             COALESCE(SUM(CASE WHEN edad BETWEEN 6 AND 11 THEN 1 ELSE 0 END), 0) AS de6a11,
-            COALESCE(SUM(CASE WHEN edad BETWEEN 12 AND 17 THEN 1 ELSE 0 END), 0) AS de12a17
+            COALESCE(SUM(CASE WHEN edad = 12 THEN 1 ELSE 0 END), 0) AS de12
           FROM ninos_navidad
         `)
         .get();
@@ -253,7 +253,7 @@ function createSqliteRepository(dbPath) {
         total: Number(row?.total || 0),
         de0a5: Number(row?.de0a5 || 0),
         de6a11: Number(row?.de6a11 || 0),
-        de12a17: Number(row?.de12a17 || 0),
+        de12: Number(row?.de12 || 0),
       };
     },
 

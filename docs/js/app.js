@@ -172,12 +172,15 @@
     return `${str.slice(0, 3)}••••${str.slice(-2)}`;
   }
 
+  const DEFAULT_DEPARTAMENTO = 'Córdoba';
+  const MAX_EDAD = 12;
+
   function populateAgeSelects() {
-    // Formulario: 0 hasta 17 años
+    // Formulario y filtro: 0 hasta 12 años
     els.edad.innerHTML = '<option value="">Seleccione la edad...</option>';
     els.filterEdadExact.innerHTML = '';
 
-    for (let age = 0; age <= 17; age += 1) {
+    for (let age = 0; age <= MAX_EDAD; age += 1) {
       const label = formatEdad(age);
       const optForm = document.createElement('option');
       optForm.value = String(age);
@@ -198,6 +201,10 @@
       opt.value = item.departamento;
       opt.textContent = item.departamento;
       els.departamento.appendChild(opt);
+    }
+    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
+      els.departamento.value = DEFAULT_DEPARTAMENTO;
+      populateMunicipios(DEFAULT_DEPARTAMENTO);
     }
   }
 
@@ -404,11 +411,16 @@
     if (payload.nombre_nino.length < 2) {
       errors.nombre_nino = 'Ingrese el nombre completo del niño.';
     }
-    if (payload.edad === '' || !Number.isInteger(payload.edad) || payload.edad < 0 || payload.edad > 17) {
-      errors.edad = 'Seleccione una edad de 0 a 17 años.';
+    if (
+      payload.edad === '' ||
+      !Number.isInteger(payload.edad) ||
+      payload.edad < 0 ||
+      payload.edad > MAX_EDAD
+    ) {
+      errors.edad = 'Seleccione una edad de 0 a 12 años.';
     }
-    if (!['Masculino', 'Femenino'].includes(payload.sexo)) {
-      errors.sexo = 'Seleccione el sexo del niño.';
+    if (!['Niño', 'Niña'].includes(payload.sexo)) {
+      errors.sexo = 'Seleccione si es Niño o Niña.';
     }
     if (!payload.departamento) {
       errors.departamento = 'Seleccione el departamento.';
@@ -432,7 +444,12 @@
   function resetForm(exitEditMode = true) {
     clearFormErrors();
     els.ninoForm.reset();
-    populateMunicipios('');
+    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
+      els.departamento.value = DEFAULT_DEPARTAMENTO;
+      populateMunicipios(DEFAULT_DEPARTAMENTO);
+    } else {
+      populateMunicipios('');
+    }
     if (exitEditMode) {
       state.editingId = null;
       els.editingId.value = '';
@@ -478,8 +495,9 @@
   // Renderizado de Estadísticas y Tabla
   // ==========================================================================
   function renderStats(stats) {
-    state.stats = stats || { total: 0, de0a5: 0, de6a11: 0, de12a17: 0 };
-    const { total, de0a5, de6a11, de12a17 } = state.stats;
+    state.stats = stats || { total: 0, de0a5: 0, de6a11: 0, de12: 0 };
+    const { total, de0a5, de6a11 } = state.stats;
+    const de12 = Number(state.stats.de12 ?? state.stats.de12a17 ?? 0);
 
     els.statTotal.textContent = String(total);
     els.stat0a5.textContent = String(de0a5);
@@ -489,8 +507,8 @@
     const pct6a11 = total > 0 ? Math.round((de6a11 / total) * 100) : 0;
 
     els.statTotalMeta.textContent =
-      de12a17 > 0
-        ? `Incluye ${de12a17} ${de12a17 === 1 ? 'niño' : 'niños'} de 12 a 17 años`
+      de12 > 0
+        ? `Incluye ${de12} ${de12 === 1 ? 'niño' : 'niños'} de 12 años`
         : 'Listos para su regalo navideño';
     els.stat0a5Meta.textContent = `Primera infancia · ${pct0a5}% del total`;
     els.stat6a11Meta.textContent = `Infancia escolar · ${pct6a11}% del total`;
@@ -534,7 +552,8 @@
 
   function updatePrintMetadata() {
     const nowFormatted = formatDate(new Date().toISOString());
-    const { total, de0a5, de6a11, de12a17 } = state.stats;
+    const { total, de0a5, de6a11 } = state.stats;
+    const de12 = Number(state.stats.de12 ?? state.stats.de12a17 ?? 0);
     const activeParts = [];
     if (state.filters.search) activeParts.push(`Búsqueda: "${state.filters.search}"`);
     if (state.filters.edad) activeParts.push(`Edad: ${state.filters.edad}`);
@@ -545,7 +564,7 @@
     const filterNote = activeParts.length > 0 ? ` | Filtros: ${activeParts.join(', ')}` : '';
     els.printMeta.textContent =
       `Fecha de impresión: ${nowFormatted} | Mostrando ${state.registros.length} registros ` +
-      `(Total general: ${total} · 0-5 años: ${de0a5} · 6-11 años: ${de6a11} · 12-17 años: ${de12a17})${filterNote}`;
+      `(Total general: ${total} · 0-5 años: ${de0a5} · 6-11 años: ${de6a11} · 12 años: ${de12})${filterNote}`;
   }
 
   function renderTable() {
@@ -619,9 +638,8 @@
       const tdSexo = document.createElement('td');
       tdSexo.className = 'col-sexo';
       const badge = document.createElement('span');
-      badge.className = `badge-sexo ${
-        nino.sexo === 'Masculino' ? 'badge-masculino' : 'badge-femenino'
-      }`;
+      const isBoy = nino.sexo === 'Niño' || nino.sexo === 'Masculino';
+      badge.className = `badge-sexo ${isBoy ? 'badge-masculino' : 'badge-femenino'}`;
       badge.textContent = nino.sexo;
       tdSexo.appendChild(badge);
 

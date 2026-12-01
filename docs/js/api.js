@@ -176,13 +176,13 @@
   function computeStats(rows) {
     let de0a5 = 0;
     let de6a11 = 0;
-    let de12a17 = 0;
+    let de12 = 0;
     for (const r of rows) {
       if (r.edad >= 0 && r.edad <= 5) de0a5 += 1;
       else if (r.edad >= 6 && r.edad <= 11) de6a11 += 1;
-      else if (r.edad >= 12 && r.edad <= 17) de12a17 += 1;
+      else if (r.edad === 12) de12 += 1;
     }
-    return { total: rows.length, de0a5, de6a11, de12a17 };
+    return { total: rows.length, de0a5, de6a11, de12 };
   }
 
   function computeFilterOptions(rows) {
@@ -217,7 +217,7 @@
       const ef = String(filters.edad).trim();
       if (ef === '0-5') result = result.filter((r) => r.edad >= 0 && r.edad <= 5);
       else if (ef === '6-11') result = result.filter((r) => r.edad >= 6 && r.edad <= 11);
-      else if (ef === '12-17') result = result.filter((r) => r.edad >= 12 && r.edad <= 17);
+      else if (ef === '12') result = result.filter((r) => r.edad === 12);
       else {
         const exact = Number(ef);
         if (Number.isInteger(exact)) result = result.filter((r) => r.edad === exact);
@@ -257,10 +257,10 @@
     const observaciones = cleanText(raw.observaciones).slice(0, 500);
 
     if (nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
-    if (!Number.isInteger(edad) || edad < 0 || edad > 17)
-      errors.edad = 'Seleccione una edad válida entre 0 y 17 años.';
-    if (!['Masculino', 'Femenino'].includes(sexo))
-      errors.sexo = 'Seleccione el sexo (Masculino o Femenino).';
+    if (!Number.isInteger(edad) || edad < 0 || edad > 12)
+      errors.edad = 'Seleccione una edad válida entre 0 y 12 años.';
+    if (!['Niño', 'Niña'].includes(sexo))
+      errors.sexo = 'Seleccione si es Niño o Niña.';
     if (!departamento) errors.departamento = 'Seleccione un departamento.';
     if (!municipio) errors.municipio = 'Seleccione un municipio.';
     if (barrio_vereda.length < 2)
@@ -344,7 +344,7 @@
         [
           `Exportado: ${formatDateColombia(new Date().toISOString())} | ` +
             `Registros en archivo: ${registros.length} | ` +
-            `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12-17 años: ${stats.de12a17})`,
+            `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12 años: ${stats.de12})`,
         ],
         [],
         headers,

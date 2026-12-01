@@ -9,7 +9,7 @@ for (const entry of ubicaciones) {
   departamentosMap.set(entry.departamento, new Set(entry.municipios));
 }
 
-const SEXOS_VALIDOS = new Set(['Masculino', 'Femenino']);
+const SEXOS_VALIDOS = new Set(['Niño', 'Niña']);
 
 /**
  * Normalizes strings for accent-insensitive, case-insensitive, whitespace-collapsed comparisons.
@@ -78,12 +78,12 @@ function validateNinoInput(raw = {}) {
   }
 
   const edad = edadRaw === '' || edadRaw === null || edadRaw === undefined ? NaN : Number(edadRaw);
-  if (!Number.isInteger(edad) || edad < 0 || edad > 17) {
-    errors.edad = 'Seleccione una edad válida entre 0 y 17 años.';
+  if (!Number.isInteger(edad) || edad < 0 || edad > 12) {
+    errors.edad = 'Seleccione una edad válida entre 0 y 12 años.';
   }
 
   if (!SEXOS_VALIDOS.has(sexo)) {
-    errors.sexo = 'Seleccione el sexo (Masculino o Femenino).';
+    errors.sexo = 'Seleccione si es Niño o Niña.';
   }
 
   if (!departamento || !departamentosMap.has(departamento)) {

@@ -12,9 +12,9 @@ Aplicación web Full Stack moderna, rápida, sencilla y adaptable a celulares, t
 
 - **Formulario Público de Registro Sencillo y Completo:**
   - Nombre completo del niño (texto).
-  - Edad (lista desplegable de `0` a `17` años).
-  - Sexo (lista desplegable `Masculino` / `Femenino`).
-  - Departamento y Municipio (listas desplegables dependientes con los 32 departamentos de Colombia + Bogotá D.C. y sus municipios).
+  - Edad (lista desplegable de `0` a `12` años).
+  - Sexo (lista desplegable `Niño` / `Niña`).
+  - Departamento (seleccionado por defecto en `Córdoba`) y Municipio dependiente.
   - Barrio, corregimiento o vereda (campo de texto o lista desplegable configurable).
   - Nombre del padre, madre o acudiente (texto).
   - Número de contacto (campo numérico validado).

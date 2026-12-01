@@ -263,15 +263,15 @@
             <optgroup label="Por rango">
               <option value="0-5">0 a 5 años</option>
               <option value="6-11">6 a 11 años</option>
-              <option value="12-17">12 a 17 años</option>
+              <option value="12">12 años</option>
             </optgroup>
             <optgroup label="Edad exacta" id="filter-edad-exact"></optgroup>
           </select>
 
           <select id="filter-sexo" class="form-control form-select filter-select" aria-label="Filtrar por sexo">
             <option value="">Sexo: Todos</option>
-            <option value="Masculino">Masculino</option>
-            <option value="Femenino">Femenino</option>
+            <option value="Niño">Niño</option>
+            <option value="Niña">Niña</option>
           </select>
 
           <select id="filter-departamento" class="form-control form-select filter-select" aria-label="Filtrar por departamento">
@@ -410,9 +410,9 @@
                 Sexo <span class="required-mark">*</span>
               </label>
               <select id="sexo" name="sexo" class="form-control form-select" required>
-                <option value="">Seleccione el sexo...</option>
-                <option value="Masculino">Masculino</option>
-                <option value="Femenino">Femenino</option>
+                <option value="">Seleccione niño o niña...</option>
+                <option value="Niño">Niño</option>
+                <option value="Niña">Niña</option>
               </select>
               <span class="field-error" id="err-sexo"></span>
             </div>

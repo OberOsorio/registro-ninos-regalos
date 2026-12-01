@@ -53,23 +53,24 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     const excelRes = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`);
     assert.equal(excelRes.status, 401);
 
-    // Public catalog works without login
+    // Public catalog works without login and includes Córdoba
     const ubiRes = await fetch(`${ctx.baseUrl}/api/ubicaciones`);
     assert.equal(ubiRes.status, 200);
     const ubiBody = await ubiRes.json();
     assert.ok(Array.isArray(ubiBody.ubicaciones) && ubiBody.ubicaciones.length === 33);
+    assert.ok(ubiBody.ubicaciones.some((u) => u.departamento === 'Córdoba'));
 
     // Public registration works without login and does NOT leak stats or record list
     const pubReg = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        nombre_nino: 'Lucía Vargas Publica',
+        nombre_nino: 'Lucía Vargas Pública',
         edad: 3,
-        sexo: 'Femenino',
-        departamento: 'Atlántico',
-        municipio: 'Barranquilla',
-        barrio_vereda: 'Barrio El Prado',
+        sexo: 'Niña',
+        departamento: 'Córdoba',
+        municipio: 'Cotorra',
+        barrio_vereda: 'Barrio El Centro',
         nombre_acudiente: 'Elena Vargas',
         telefono: '3001112233',
       }),
@@ -106,14 +107,14 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.ok(ok.headers.get('set-cookie').includes('HttpOnly'));
   });
 
-  await t.test('3. Rejects incomplete or invalid child registration records', async () => {
+  await t.test('3. Rejects incomplete records, age > 12, and invalid sexo values', async () => {
     const res = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
         nombre_nino: 'A',
-        edad: 19,
-        sexo: 'Otro',
+        edad: 13,
+        sexo: 'Masculino',
         departamento: 'NoExiste',
         municipio: '',
         barrio_vereda: '',
@@ -136,7 +137,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
   let mateoId = '';
   let camilaId = '';
 
-  await t.test('4. Creates children records, prevents accidental duplicates, allows siblings', async () => {
+  await t.test('4. Creates children records (0-12 años, Niño/Niña), prevents duplicates, allows siblings', async () => {
     // Register Sofía (4 años - 0 a 5)
     const r1 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
@@ -144,10 +145,10 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
       body: JSON.stringify({
         nombre_nino: 'Sofía Martínez Gómez',
         edad: 4,
-        sexo: 'Femenino',
-        departamento: 'Antioquia',
-        municipio: 'Medellín',
-        barrio_vereda: 'Barrio Buenos Aires',
+        sexo: 'Niña',
+        departamento: 'Córdoba',
+        municipio: 'Montería',
+        barrio_vereda: 'Barrio La Granja',
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
         observaciones: 'Le gustan los cuentos de Navidad',
@@ -167,10 +168,10 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
       body: JSON.stringify({
         nombre_nino: '  sofia  martinez gomez ',
         edad: 4,
-        sexo: 'Femenino',
-        departamento: 'Antioquia',
-        municipio: 'Medellín',
-        barrio_vereda: 'Barrio Buenos Aires',
+        sexo: 'Niña',
+        departamento: 'Córdoba',
+        municipio: 'Montería',
+        barrio_vereda: 'Barrio La Granja',
         nombre_acudiente: 'Maria Gomez Perez',
         telefono: '3104567890',
       }),
@@ -184,10 +185,10 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
       body: JSON.stringify({
         nombre_nino: 'Mateo Martínez Gómez',
         edad: 9,
-        sexo: 'Masculino',
-        departamento: 'Antioquia',
-        municipio: 'Medellín',
-        barrio_vereda: 'Barrio Buenos Aires',
+        sexo: 'Niño',
+        departamento: 'Córdoba',
+        municipio: 'Montería',
+        barrio_vereda: 'Barrio La Granja',
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
         observaciones: 'Balón de fútbol',
@@ -200,17 +201,17 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(d2.stats.de0a5, 2);
     assert.equal(d2.stats.de6a11, 1);
 
-    // Third child aged 14 in another department
+    // Child aged 12 (max allowed age)
     const r3 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
         nombre_nino: 'Camila Rojas Díaz',
-        edad: 14,
-        sexo: 'Femenino',
-        departamento: 'Cundinamarca',
-        municipio: 'Chía',
-        barrio_vereda: 'Vereda Fagua',
+        edad: 12,
+        sexo: 'Niña',
+        departamento: 'Córdoba',
+        municipio: 'Lorica',
+        barrio_vereda: 'Vereda Las Flores',
         nombre_acudiente: 'Carlos Rojas',
         telefono: '3209876543',
       }),
@@ -219,11 +220,10 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     const d3 = await r3.json();
     camilaId = d3.record.id;
     assert.equal(d3.stats.total, 4);
-    assert.equal(d3.stats.de12a17, 1);
+    assert.equal(d3.stats.de12, 1);
   });
 
   await t.test('5. Supports search by name and filters by age, sex, and location', async () => {
-    // Accent-insensitive search
     const byName = await fetch(`${ctx.baseUrl}/api/ninos?search=sofia`, {
       headers: { Cookie: sessionCookie },
     });
@@ -231,7 +231,6 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(dName.registros.length, 1);
     assert.equal(dName.registros[0].id, sofiaId);
 
-    // Age range filter
     const byAge = await fetch(`${ctx.baseUrl}/api/ninos?edad=6-11`, {
       headers: { Cookie: sessionCookie },
     });
@@ -239,11 +238,10 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(dAge.registros.length, 1);
     assert.equal(dAge.registros[0].id, mateoId);
 
-    // Sex + location filter
     const byLoc = await fetch(
-      `${ctx.baseUrl}/api/ninos?sexo=Femenino&departamento=Cundinamarca&barrio_vereda=${encodeURIComponent(
-        'Vereda Fagua'
-      )}`,
+      `${ctx.baseUrl}/api/ninos?sexo=${encodeURIComponent('Niña')}&departamento=${encodeURIComponent(
+        'Córdoba'
+      )}&barrio_vereda=${encodeURIComponent('Vereda Las Flores')}`,
       { headers: { Cookie: sessionCookie } }
     );
     const dLoc = await byLoc.json();
@@ -252,17 +250,16 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
   });
 
   await t.test('6. Updates a record and automatically recalculates statistics', async () => {
-    // Change Sofía's age from 4 (0-5) to 7 (6-11)
     const upd = await fetch(`${ctx.baseUrl}/api/ninos/${sofiaId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
         nombre_nino: 'Sofía Martínez Gómez',
         edad: 7,
-        sexo: 'Femenino',
-        departamento: 'Antioquia',
-        municipio: 'Medellín',
-        barrio_vereda: 'Barrio El Poblado',
+        sexo: 'Niña',
+        departamento: 'Córdoba',
+        municipio: 'Cereté',
+        barrio_vereda: 'Barrio Santa Clara',
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
         observaciones: 'Actualizado a 7 años',
@@ -271,7 +268,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(upd.status, 200);
     const dUpd = await upd.json();
     assert.equal(dUpd.record.edad, 7);
-    assert.equal(dUpd.record.barrio_vereda, 'Barrio El Poblado');
+    assert.equal(dUpd.record.barrio_vereda, 'Barrio Santa Clara');
     assert.equal(dUpd.stats.total, 4);
     assert.equal(dUpd.stats.de0a5, 1);
     assert.equal(dUpd.stats.de6a11, 2);
@@ -282,21 +279,20 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
-        nombre: 'Vereda Santa Elena',
-        departamento: 'Antioquia',
-        municipio: 'Medellín',
+        nombre: 'Corregimiento El Guayabal',
+        departamento: 'Córdoba',
+        municipio: 'Cotorra',
       }),
     });
     assert.equal(add.status, 201);
     const created = await add.json();
 
     const list = await fetch(
-      `${ctx.baseUrl}/api/barrios?departamento=Antioquia&municipio=${encodeURIComponent('Medellín')}`,
-      { headers: { Cookie: sessionCookie } }
+      `${ctx.baseUrl}/api/barrios?departamento=${encodeURIComponent('Córdoba')}&municipio=Cotorra`
     );
     const listData = await list.json();
     assert.equal(listData.barrios.length, 1);
-    assert.equal(listData.barrios[0].nombre, 'Vereda Santa Elena');
+    assert.equal(listData.barrios[0].nombre, 'Corregimiento El Guayabal');
 
     const del = await fetch(`${ctx.baseUrl}/api/barrios/${created.barrio.id}`, {
       method: 'DELETE',
@@ -321,7 +317,6 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     await wb.xlsx.load(buffer);
     const sheet = wb.getWorksheet('Niños Registrados');
     assert.ok(sheet);
-    // Row 1 title, Row 2 summary, Row 3 blank, Row 4 header, Rows 5-8 data (4 children)
     assert.equal(sheet.rowCount, 8);
   });
 
@@ -333,10 +328,10 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(del.status, 200);
     const dDel = await del.json();
     assert.equal(dDel.stats.total, 3);
-    assert.equal(dDel.stats.de12a17, 0);
+    assert.equal(dDel.stats.de12, 0);
   });
 
-  await t.test('10. Persists data cleanly across server restarts and clears session on logout', async () => {
+  await t.test('10. Clears session cleanly on logout', async () => {
     const logout = await fetch(`${ctx.baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: { Cookie: sessionCookie },
