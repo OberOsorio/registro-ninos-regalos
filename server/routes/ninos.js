@@ -118,7 +118,7 @@ function createNinosRouter(repo) {
         views: [{ state: 'frozen', ySplit: 4 }],
       });
 
-      sheet.mergeCells('A1:K1');
+      sheet.mergeCells('A1:N1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = 'REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS';
       titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -126,7 +126,7 @@ function createNinosRouter(repo) {
       titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
       sheet.getRow(1).height = 30;
 
-      sheet.mergeCells('A2:K2');
+      sheet.mergeCells('A2:N2');
       const summaryCell = sheet.getCell('A2');
       summaryCell.value =
         `Exportado: ${formatDateColombia(new Date().toISOString())}   |   ` +
@@ -141,7 +141,10 @@ function createNinosRouter(repo) {
 
       const headers = [
         'N.°',
+        'Tipo doc.',
+        'Documento',
         'Nombre del niño',
+        'Fecha nacimiento',
         'Edad',
         'Sexo',
         'Departamento',
@@ -169,7 +172,10 @@ function createNinosRouter(repo) {
       registros.forEach((nino, idx) => {
         const row = sheet.addRow([
           idx + 1,
+          nino.tipo_documento || '',
+          nino.numero_documento || '',
           nino.nombre_nino,
+          nino.fecha_nacimiento || '',
           `${nino.edad} ${nino.edad === 1 ? 'año' : 'años'}`,
           nino.sexo,
           nino.departamento,
@@ -186,7 +192,7 @@ function createNinosRouter(repo) {
           cell.font = { name: 'Calibri', size: 10.5, color: { argb: 'FF1C2520' } };
           cell.alignment = {
             vertical: 'middle',
-            horizontal: colNum === 1 || colNum === 3 || colNum === 4 ? 'center' : 'left',
+            horizontal: [1, 2, 5, 6, 7].includes(colNum) ? 'center' : 'left',
             wrapText: true,
           };
           if (isEven) {
@@ -202,15 +208,18 @@ function createNinosRouter(repo) {
 
       sheet.columns = [
         { width: 7 },
-        { width: 28 },
-        { width: 11 },
-        { width: 13 },
-        { width: 20 },
-        { width: 20 },
-        { width: 26 },
+        { width: 10 },
+        { width: 16 },
         { width: 28 },
         { width: 16 },
-        { width: 30 },
+        { width: 11 },
+        { width: 11 },
+        { width: 18 },
+        { width: 18 },
+        { width: 26 },
+        { width: 26 },
+        { width: 15 },
+        { width: 28 },
         { width: 22 },
       ];
 

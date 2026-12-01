@@ -10,6 +10,7 @@ for (const entry of ubicaciones) {
 }
 
 const SEXOS_VALIDOS = new Set(['Niño', 'Niña']);
+const TIPOS_DOCUMENTO_VALIDOS = new Set(['RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS']);
 
 /**
  * Normalizes strings for accent-insensitive, case-insensitive, whitespace-collapsed comparisons.
@@ -34,22 +35,116 @@ function cleanText(value) {
 }
 
 /**
- * Strips non-digit characters from phone numbers so users can type cleanly.
+ * Strips non-digit characters from numeric inputs (phone / document number).
  */
-function cleanPhone(value) {
+function cleanDigits(value) {
   return String(value ?? '').replace(/\D+/g, '');
 }
 
+const cleanPhone = cleanDigits;
+
 /**
- * Builds deterministic duplicate-detection keys to prevent accidental duplicate child registrations.
- * Siblings (different child names with same guardian/phone) remain allowed.
+ * Masks document numbers so full IDs are never exposed in screen listings.
  */
-function buildDuplicateKeys({ nombre_nino, nombre_acudiente, telefono }) {
+function maskDocumentNumber(value) {
+  const digits = cleanDigits(value);
+  if (!digits) return '—';
+  if (digits.length <= 3) return '•••';
+  return `${'•'.repeat(Math.max(4, digits.length - 3))}${digits.slice(-3)}`;
+}
+
+/**
+ * Maps external provider sex/gender values into the app's Niño / Niña values.
+ */
+function normalizarSexoExterno(value) {
+  const norm = normalizeText(value);
+  if (!norm) return '';
+  if (['m', 'masculino', 'hombre', 'nino', 'male', '1'].includes(norm)) return 'Niño';
+  if (['f', 'femenino', 'mujer', 'nina', 'female', '2'].includes(norm)) return 'Niña';
+  return '';
+}
+
+/**
+ * Validates YYYY-MM-DD calendar date and computes exact current age in full years.
+ * Returns null if the date is invalid or in the future.
+ */
+function calcularEdadDesdeFecha(fechaStr, referenceDate = new Date()) {
+  const cleaned = cleanText(fechaStr);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    candidate.getUTCFullYear() !== year ||
+    candidate.getUTCMonth() !== month - 1 ||
+    candidate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const refYear = referenceDate.getFullYear();
+  const refMonth = referenceDate.getMonth() + 1;
+  const refDay = referenceDate.getDate();
+
+  if (
+    year > refYear ||
+    (year === refYear && month > refMonth) ||
+    (year === refYear && month === refMonth && day > refDay)
+  ) {
+    return null;
+  }
+
+  let age = refYear - year;
+  if (refMonth < month || (refMonth === month && refDay < day)) {
+    age -= 1;
+  }
+
+  if (age < 0 || age > 120) return null;
+  return age;
+}
+
+/**
+ * Validates document type and number before querying any authorized identity service.
+ */
+function validateDocumentoQuery(raw = {}) {
+  const tipo_documento = cleanText(raw.tipo_documento).toUpperCase();
+  const numero_documento = cleanDigits(raw.numero_documento);
+  const errors = {};
+
+  if (!TIPOS_DOCUMENTO_VALIDOS.has(tipo_documento)) {
+    errors.tipo_documento = 'Seleccione un tipo de documento válido.';
+  }
+  if (!/^[0-9]{5,15}$/.test(numero_documento)) {
+    errors.numero_documento = 'Ingrese un número de documento numérico válido (entre 5 y 15 dígitos).';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+
+  return {
+    valid: true,
+    data: { tipo_documento, numero_documento },
+  };
+}
+
+/**
+ * Builds deterministic duplicate-detection keys to prevent accidental duplicate registrations.
+ * Siblings (different documents and child names with same guardian/phone) remain allowed.
+ */
+function buildDuplicateKeys({ tipo_documento, numero_documento, nombre_nino, nombre_acudiente, telefono }) {
+  const docNorm = `${cleanText(tipo_documento).toUpperCase()}|${cleanDigits(numero_documento)}`;
   const ninoNorm = normalizeText(nombre_nino);
   const acuNorm = normalizeText(nombre_acudiente);
   const telNorm = cleanPhone(telefono);
 
   return {
+    clave_duplicado_doc: docNorm,
     clave_duplicado_tel: `${ninoNorm}|${telNorm}`,
     clave_duplicado_acu: `${ninoNorm}|${acuNorm}`,
   };
@@ -61,7 +156,10 @@ function buildDuplicateKeys({ nombre_nino, nombre_acudiente, telefono }) {
 function validateNinoInput(raw = {}) {
   const errors = {};
 
+  const tipo_documento = cleanText(raw.tipo_documento).toUpperCase();
+  const numero_documento = cleanDigits(raw.numero_documento);
   const nombre_nino = cleanText(raw.nombre_nino);
+  const fechaNacimientoRaw = cleanText(raw.fecha_nacimiento);
   const edadRaw = raw.edad;
   const sexo = cleanText(raw.sexo);
   const departamento = cleanText(raw.departamento);
@@ -70,6 +168,15 @@ function validateNinoInput(raw = {}) {
   const nombre_acudiente = cleanText(raw.nombre_acudiente);
   const telefono = cleanPhone(raw.telefono);
   const observaciones = cleanText(raw.observaciones).slice(0, 500);
+  const autorizacion_datos = raw.autorizacion_datos === true || raw.autorizacion_datos === 'true';
+
+  if (!TIPOS_DOCUMENTO_VALIDOS.has(tipo_documento)) {
+    errors.tipo_documento = 'Seleccione un tipo de documento válido.';
+  }
+
+  if (!/^[0-9]{5,15}$/.test(numero_documento)) {
+    errors.numero_documento = 'Ingrese un número de documento numérico válido (entre 5 y 15 dígitos).';
+  }
 
   if (!nombre_nino || nombre_nino.length < 2) {
     errors.nombre_nino = 'Ingrese el nombre completo del niño (mínimo 2 caracteres).';
@@ -77,9 +184,21 @@ function validateNinoInput(raw = {}) {
     errors.nombre_nino = 'El nombre del niño no debe superar los 140 caracteres.';
   }
 
-  const edad = edadRaw === '' || edadRaw === null || edadRaw === undefined ? NaN : Number(edadRaw);
+  let fecha_nacimiento = '';
+  let edad = edadRaw === '' || edadRaw === null || edadRaw === undefined ? NaN : Number(edadRaw);
+
+  if (fechaNacimientoRaw) {
+    const edadCalculada = calcularEdadDesdeFecha(fechaNacimientoRaw);
+    if (edadCalculada === null) {
+      errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+    } else {
+      fecha_nacimiento = fechaNacimientoRaw;
+      edad = edadCalculada;
+    }
+  }
+
   if (!Number.isInteger(edad) || edad < 0 || edad > 12) {
-    errors.edad = 'Seleccione una edad válida entre 0 y 12 años.';
+    errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
   }
 
   if (!SEXOS_VALIDOS.has(sexo)) {
@@ -111,16 +230,30 @@ function validateNinoInput(raw = {}) {
     errors.telefono = 'Ingrese un número de contacto numérico válido (entre 7 y 15 dígitos).';
   }
 
+  if (!autorizacion_datos) {
+    errors.autorizacion_datos =
+      'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
+  }
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
 
-  const keys = buildDuplicateKeys({ nombre_nino, nombre_acudiente, telefono });
+  const keys = buildDuplicateKeys({
+    tipo_documento,
+    numero_documento,
+    nombre_nino,
+    nombre_acudiente,
+    telefono,
+  });
 
   return {
     valid: true,
     data: {
+      tipo_documento,
+      numero_documento,
       nombre_nino,
+      fecha_nacimiento,
       edad,
       sexo,
       departamento,
@@ -129,6 +262,7 @@ function validateNinoInput(raw = {}) {
       nombre_acudiente,
       telefono,
       observaciones,
+      autorizacion_datos: true,
       ...keys,
     },
   };
@@ -166,9 +300,16 @@ function validateBarrioInput(raw = {}) {
 module.exports = {
   ubicaciones,
   departamentosMap,
+  TIPOS_DOCUMENTO_VALIDOS,
+  SEXOS_VALIDOS,
   normalizeText,
   cleanText,
+  cleanDigits,
   cleanPhone,
+  maskDocumentNumber,
+  normalizarSexoExterno,
+  calcularEdadDesdeFecha,
+  validateDocumentoQuery,
   buildDuplicateKeys,
   validateNinoInput,
   validateBarrioInput,

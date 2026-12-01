@@ -293,6 +293,7 @@
             <thead>
               <tr>
                 <th class="col-num">N.°</th>
+                <th>Documento</th>
                 <th>Nombre del niño</th>
                 <th class="col-edad">Edad</th>
                 <th class="col-sexo">Sexo</th>
@@ -377,7 +378,58 @@
         <form id="nino-form" class="registro-form" novalidate>
           <input type="hidden" id="editing-id" value="" />
 
+          <!-- Autorización de tratamiento de datos (Ley 1581 de 2012) -->
+          <div id="consent-box" class="consent-box">
+            <label class="consent-checkbox-label" for="autorizacion_datos">
+              <input type="checkbox" id="autorizacion_datos" name="autorizacion_datos" required />
+              <span>
+                <strong>Autorización del acudiente confirmada (Ley 1581 de 2012) <span class="required-mark">*</span></strong>
+                <span class="consent-legal-note">
+                  Confirmo que el representante legal del menor autorizó el tratamiento y verificación de datos conforme a la Ley 1581 de 2012 para la entrega navideña.
+                </span>
+              </span>
+            </label>
+            <span class="field-error" id="err-autorizacion_datos"></span>
+          </div>
+
           <div class="form-grid">
+            <div class="form-group">
+              <label for="tipo_documento" class="form-label">
+                Tipo de documento <span class="required-mark">*</span>
+              </label>
+              <select id="tipo_documento" name="tipo_documento" class="form-control form-select" required>
+                <option value="">Seleccione tipo de documento...</option>
+                <option value="RC">Registro Civil (RC)</option>
+                <option value="TI">Tarjeta de Identidad (TI)</option>
+                <option value="NUIP">NUIP</option>
+                <option value="PPT">Permiso por Protección Temporal (PPT)</option>
+                <option value="CE">Cédula de Extranjería (CE)</option>
+                <option value="PAS">Pasaporte</option>
+              </select>
+              <span class="field-error" id="err-tipo_documento"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="numero_documento" class="form-label">
+                Número de documento <span class="required-mark">*</span>
+              </label>
+              <input
+                type="tel"
+                id="numero_documento"
+                name="numero_documento"
+                class="form-control"
+                inputmode="numeric"
+                pattern="[0-9]{5,15}"
+                placeholder="Ej. 1067890123"
+                maxlength="15"
+                autocomplete="off"
+                required
+              />
+              <span class="field-error" id="err-numero_documento"></span>
+            </div>
+
+            <div id="lookup-status" class="lookup-status form-group-span-2 hidden" role="status" aria-live="polite"></div>
+
             <div class="form-group form-group-span-2">
               <label for="nombre_nino" class="form-label">
                 Nombre completo del niño <span class="required-mark">*</span>
@@ -396,6 +448,19 @@
             </div>
 
             <div class="form-group">
+              <label for="fecha_nacimiento" class="form-label">
+                Fecha de nacimiento <span class="optional-tag">(opcional)</span>
+              </label>
+              <input
+                type="date"
+                id="fecha_nacimiento"
+                name="fecha_nacimiento"
+                class="form-control"
+              />
+              <span class="field-error" id="err-fecha_nacimiento"></span>
+            </div>
+
+            <div class="form-group">
               <label for="edad" class="form-label">
                 Edad <span class="required-mark">*</span>
               </label>
@@ -405,7 +470,7 @@
               <span class="field-error" id="err-edad"></span>
             </div>
 
-            <div class="form-group">
+            <div class="form-group form-group-span-2">
               <label for="sexo" class="form-label">
                 Sexo <span class="required-mark">*</span>
               </label>
@@ -631,6 +696,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="./js/snow.js"></script>
   <script src="./js/api.js"></script>
+  <script src="./js/identityLookup.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

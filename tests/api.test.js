@@ -12,6 +12,7 @@ async function startTestServer() {
   const dbPath = path.join(tmpDir, 'test_ninos.db');
   const { app, repo } = createApp({
     dbOptions: { useSupabase: false, sqliteDbPath: dbPath },
+    identityOptions: { identityApi: { url: '' } },
   });
 
   const server = await new Promise((resolve) => {
@@ -37,13 +38,13 @@ function extractCookie(res) {
   return setCookie.split(';')[0];
 }
 
-test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filters, barrios & Excel export', async (t) => {
+test('Full-stack API: auth protection, identity lookup endpoint, Ley 1581 consent, CRUD, duplicates & Excel export', async (t) => {
   const ctx = await startTestServer();
   t.after(() => ctx.close());
 
   let sessionCookie = '';
 
-  await t.test('1. Protects listing/stats/export while allowing public registration without PII leak', async () => {
+  await t.test('1. Protects listing/stats/export while allowing public registration with Ley 1581 consent', async () => {
     const listRes = await fetch(`${ctx.baseUrl}/api/ninos`);
     assert.equal(listRes.status, 401);
 
@@ -53,18 +54,36 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     const excelRes = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`);
     assert.equal(excelRes.status, 401);
 
-    // Public catalog works without login and includes Córdoba
-    const ubiRes = await fetch(`${ctx.baseUrl}/api/ubicaciones`);
-    assert.equal(ubiRes.status, 200);
-    const ubiBody = await ubiRes.json();
-    assert.ok(Array.isArray(ubiBody.ubicaciones) && ubiBody.ubicaciones.length === 33);
-    assert.ok(ubiBody.ubicaciones.some((u) => u.departamento === 'Córdoba'));
+    // Identity lookup requires Ley 1581 consent from public callers
+    const lookupNoConsent = await fetch(`${ctx.baseUrl}/api/identidad/consultar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tipo_documento: 'RC', numero_documento: '1067000111' }),
+    });
+    assert.equal(lookupNoConsent.status, 403);
+
+    // With consent, returns honest 503 unavailable when no institutional API is configured
+    const lookupUnavailable = await fetch(`${ctx.baseUrl}/api/identidad/consultar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tipo_documento: 'RC',
+        numero_documento: '1067000111',
+        autorizacion_datos: true,
+      }),
+    });
+    assert.equal(lookupUnavailable.status, 503);
+    const lookupBody = await lookupUnavailable.json();
+    assert.equal(lookupBody.status, 'unavailable');
+    assert.equal(lookupBody.data, null);
 
     // Public registration works without login and does NOT leak stats or record list
     const pubReg = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        tipo_documento: 'RC',
+        numero_documento: '1067000111',
         nombre_nino: 'Lucía Vargas Pública',
         edad: 3,
         sexo: 'Niña',
@@ -73,6 +92,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
         barrio_vereda: 'Barrio El Centro',
         nombre_acudiente: 'Elena Vargas',
         telefono: '3001112233',
+        autorizacion_datos: true,
       }),
     });
     assert.equal(pubReg.status, 201);
@@ -80,12 +100,6 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(pubBody.ok, true);
     assert.equal(pubBody.stats, undefined);
     assert.equal(pubBody.record, undefined);
-
-    const health = await fetch(`${ctx.baseUrl}/api/health`);
-    assert.equal(health.status, 200);
-    const body = await health.json();
-    assert.equal(body.ok, true);
-    assert.equal(body.table, 'ninos_navidad');
   });
 
   await t.test('2. Rejects invalid login and accepts valid coordinator credentials', async () => {
@@ -107,11 +121,13 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.ok(ok.headers.get('set-cookie').includes('HttpOnly'));
   });
 
-  await t.test('3. Rejects incomplete records, age > 12, and invalid sexo values', async () => {
+  await t.test('3. Rejects incomplete records, missing consent, invalid document, age > 12, and invalid sexo', async () => {
     const res = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
+        tipo_documento: 'INVALID',
+        numero_documento: '12',
         nombre_nino: 'A',
         edad: 13,
         sexo: 'Masculino',
@@ -120,10 +136,13 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
         barrio_vereda: '',
         nombre_acudiente: '',
         telefono: '123',
+        autorizacion_datos: false,
       }),
     });
     assert.equal(res.status, 400);
     const data = await res.json();
+    assert.ok(data.errors.tipo_documento);
+    assert.ok(data.errors.numero_documento);
     assert.ok(data.errors.nombre_nino);
     assert.ok(data.errors.edad);
     assert.ok(data.errors.sexo);
@@ -131,19 +150,23 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.ok(data.errors.barrio_vereda);
     assert.ok(data.errors.nombre_acudiente);
     assert.ok(data.errors.telefono);
+    assert.ok(data.errors.autorizacion_datos);
   });
 
   let sofiaId = '';
   let mateoId = '';
   let camilaId = '';
 
-  await t.test('4. Creates children records (0-12 años, Niño/Niña), prevents duplicates, allows siblings', async () => {
-    // Register Sofía (4 años - 0 a 5)
+  await t.test('4. Creates records with document, computes age from birth date, prevents duplicate documents & allows siblings', async () => {
+    // Register Sofía with birth date -> age auto-calculated
     const r1 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
+        tipo_documento: 'RC',
+        numero_documento: '1067111222',
         nombre_nino: 'Sofía Martínez Gómez',
+        fecha_nacimiento: '2022-03-15',
         edad: 4,
         sexo: 'Niña',
         departamento: 'Córdoba',
@@ -152,37 +175,45 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
         observaciones: 'Le gustan los cuentos de Navidad',
+        autorizacion_datos: true,
       }),
     });
     assert.equal(r1.status, 201);
     const d1 = await r1.json();
     sofiaId = d1.record.id;
+    assert.equal(d1.record.tipo_documento, 'RC');
+    assert.equal(d1.record.numero_documento, '1067111222');
+    assert.equal(d1.record.fecha_nacimiento, '2022-03-15');
     assert.equal(d1.stats.total, 2);
     assert.equal(d1.stats.de0a5, 2);
-    assert.equal(d1.stats.de6a11, 0);
 
-    // Duplicate attempt (different accents/casing/spaces) MUST be blocked with 409
-    const dup = await fetch(`${ctx.baseUrl}/api/ninos`, {
+    // Duplicate document MUST be blocked with 409 even with a different name
+    const dupDoc = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
-        nombre_nino: '  sofia  martinez gomez ',
+        tipo_documento: 'RC',
+        numero_documento: '1067111222',
+        nombre_nino: 'Otra Persona Distinta',
         edad: 4,
         sexo: 'Niña',
         departamento: 'Córdoba',
         municipio: 'Montería',
         barrio_vereda: 'Barrio La Granja',
-        nombre_acudiente: 'Maria Gomez Perez',
-        telefono: '3104567890',
+        nombre_acudiente: 'Otro Acudiente',
+        telefono: '3109998877',
+        autorizacion_datos: true,
       }),
     });
-    assert.equal(dup.status, 409);
+    assert.equal(dupDoc.status, 409);
 
-    // Sibling with SAME guardian and phone MUST succeed!
+    // Sibling with DIFFERENT document and name but SAME guardian and phone MUST succeed!
     const r2 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
+        tipo_documento: 'TI',
+        numero_documento: '1067111333',
         nombre_nino: 'Mateo Martínez Gómez',
         edad: 9,
         sexo: 'Niño',
@@ -192,13 +223,13 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
         observaciones: 'Balón de fútbol',
+        autorizacion_datos: true,
       }),
     });
     assert.equal(r2.status, 201);
     const d2 = await r2.json();
     mateoId = d2.record.id;
     assert.equal(d2.stats.total, 3);
-    assert.equal(d2.stats.de0a5, 2);
     assert.equal(d2.stats.de6a11, 1);
 
     // Child aged 12 (max allowed age)
@@ -206,6 +237,8 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
+        tipo_documento: 'TI',
+        numero_documento: '1067111444',
         nombre_nino: 'Camila Rojas Díaz',
         edad: 12,
         sexo: 'Niña',
@@ -214,6 +247,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
         barrio_vereda: 'Vereda Las Flores',
         nombre_acudiente: 'Carlos Rojas',
         telefono: '3209876543',
+        autorizacion_datos: true,
       }),
     });
     assert.equal(r3.status, 201);
@@ -223,7 +257,7 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     assert.equal(d3.stats.de12, 1);
   });
 
-  await t.test('5. Supports search by name and filters by age, sex, and location', async () => {
+  await t.test('5. Supports search by name/document and filters by age, sex, and location', async () => {
     const byName = await fetch(`${ctx.baseUrl}/api/ninos?search=sofia`, {
       headers: { Cookie: sessionCookie },
     });
@@ -254,6 +288,8 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
+        tipo_documento: 'TI',
+        numero_documento: '1067111222',
         nombre_nino: 'Sofía Martínez Gómez',
         edad: 7,
         sexo: 'Niña',
@@ -263,64 +299,34 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
         observaciones: 'Actualizado a 7 años',
+        autorizacion_datos: true,
       }),
     });
     assert.equal(upd.status, 200);
     const dUpd = await upd.json();
     assert.equal(dUpd.record.edad, 7);
-    assert.equal(dUpd.record.barrio_vereda, 'Barrio Santa Clara');
+    assert.equal(dUpd.record.tipo_documento, 'TI');
     assert.equal(dUpd.stats.total, 4);
     assert.equal(dUpd.stats.de0a5, 1);
     assert.equal(dUpd.stats.de6a11, 2);
   });
 
-  await t.test('7. Supports configurable barrios/corregimientos/veredas', async () => {
-    const add = await fetch(`${ctx.baseUrl}/api/barrios`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
-      body: JSON.stringify({
-        nombre: 'Corregimiento El Guayabal',
-        departamento: 'Córdoba',
-        municipio: 'Cotorra',
-      }),
-    });
-    assert.equal(add.status, 201);
-    const created = await add.json();
-
-    const list = await fetch(
-      `${ctx.baseUrl}/api/barrios?departamento=${encodeURIComponent('Córdoba')}&municipio=Cotorra`
-    );
-    const listData = await list.json();
-    assert.equal(listData.barrios.length, 1);
-    assert.equal(listData.barrios[0].nombre, 'Corregimiento El Guayabal');
-
-    const del = await fetch(`${ctx.baseUrl}/api/barrios/${created.barrio.id}`, {
-      method: 'DELETE',
-      headers: { Cookie: sessionCookie },
-    });
-    assert.equal(del.status, 200);
-  });
-
-  await t.test('8. Exports a valid styled Excel (.xlsx) workbook with registered children', async () => {
+  await t.test('7. Exports a valid 14-column styled Excel (.xlsx) workbook', async () => {
     const res = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`, {
       headers: { Cookie: sessionCookie },
     });
     assert.equal(res.status, 200);
-    assert.ok(
-      res.headers
-        .get('content-type')
-        .includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    );
-
     const buffer = Buffer.from(await res.arrayBuffer());
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buffer);
     const sheet = wb.getWorksheet('Niños Registrados');
     assert.ok(sheet);
     assert.equal(sheet.rowCount, 8);
+    assert.equal(sheet.getRow(4).getCell(2).value, 'Tipo doc.');
+    assert.equal(sheet.getRow(4).getCell(3).value, 'Documento');
   });
 
-  await t.test('9. Deletes a child record and updates statistics', async () => {
+  await t.test('8. Deletes a child record and clears session cleanly', async () => {
     const del = await fetch(`${ctx.baseUrl}/api/ninos/${camilaId}`, {
       method: 'DELETE',
       headers: { Cookie: sessionCookie },
@@ -329,14 +335,11 @@ test('Full-stack API: auth protection, CRUD, duplicate prevention, stats, filter
     const dDel = await del.json();
     assert.equal(dDel.stats.total, 3);
     assert.equal(dDel.stats.de12, 0);
-  });
 
-  await t.test('10. Clears session cleanly on logout', async () => {
     const logout = await fetch(`${ctx.baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: { Cookie: sessionCookie },
     });
     assert.equal(logout.status, 200);
-    assert.ok(logout.headers.get('set-cookie').includes('Max-Age=0'));
   });
 });

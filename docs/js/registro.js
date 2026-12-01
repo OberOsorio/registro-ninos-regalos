@@ -7,6 +7,9 @@
     useBarrioDropdown: false,
   };
 
+  const DEFAULT_DEPARTAMENTO = 'Córdoba';
+  const MAX_EDAD = 12;
+
   const els = {
     btnToggleSnow: document.getElementById('btn-toggle-snow'),
     successBanner: document.getElementById('success-banner'),
@@ -15,7 +18,13 @@
     formAlert: document.getElementById('form-alert'),
     ninoForm: document.getElementById('nino-form'),
 
+    consentBox: document.getElementById('consent-box'),
+    autorizacionDatos: document.getElementById('autorizacion_datos'),
+    tipoDocumento: document.getElementById('tipo_documento'),
+    numeroDocumento: document.getElementById('numero_documento'),
+    lookupStatus: document.getElementById('lookup-status'),
     nombreNino: document.getElementById('nombre_nino'),
+    fechaNacimiento: document.getElementById('fecha_nacimiento'),
     edad: document.getElementById('edad'),
     sexo: document.getElementById('sexo'),
     departamento: document.getElementById('departamento'),
@@ -32,6 +41,19 @@
     btnLimpiarForm: document.getElementById('btn-limpiar-form'),
     toastContainer: document.getElementById('toast-container'),
   };
+
+  const identityLookup = window.attachIdentityLookup({
+    tipoEl: els.tipoDocumento,
+    numeroEl: els.numeroDocumento,
+    consentEl: els.autorizacionDatos,
+    statusEl: els.lookupStatus,
+    nombreEl: els.nombreNino,
+    fechaEl: els.fechaNacimiento,
+    edadEl: els.edad,
+    sexoEl: els.sexo,
+    maxAge: MAX_EDAD,
+    requireConsent: true,
+  });
 
   function showToast(message, type = 'success') {
     while (els.toastContainer.children.length >= 2) {
@@ -54,9 +76,6 @@
       setTimeout(() => toast.remove(), 260);
     }, 3800);
   }
-
-  const DEFAULT_DEPARTAMENTO = 'Córdoba';
-  const MAX_EDAD = 12;
 
   function populateAges() {
     els.edad.innerHTML = '<option value="">Seleccione la edad...</option>';
@@ -177,7 +196,11 @@
 
   function clearErrors() {
     [
+      'autorizacion_datos',
+      'tipo_documento',
+      'numero_documento',
       'nombre_nino',
+      'fecha_nacimiento',
       'edad',
       'sexo',
       'departamento',
@@ -192,7 +215,11 @@
     });
 
     [
+      els.consentBox,
+      els.tipoDocumento,
+      els.numeroDocumento,
       els.nombreNino,
+      els.fechaNacimiento,
       els.edad,
       els.sexo,
       els.departamento,
@@ -202,7 +229,7 @@
       els.nombreAcudiente,
       els.telefono,
       els.observaciones,
-    ].forEach((el) => el.classList.remove('is-invalid'));
+    ].forEach((el) => el && el.classList.remove('is-invalid'));
 
     els.formAlert.classList.add('hidden');
     els.formAlert.textContent = '';
@@ -210,7 +237,11 @@
 
   function showErrors(errors = {}) {
     const map = {
+      autorizacion_datos: els.consentBox,
+      tipo_documento: els.tipoDocumento,
+      numero_documento: els.numeroDocumento,
       nombre_nino: els.nombreNino,
+      fecha_nacimiento: els.fechaNacimiento,
       edad: els.edad,
       sexo: els.sexo,
       departamento: els.departamento,
@@ -228,16 +259,32 @@
       const inputEl = map[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = inputEl;
+        if (!firstInvalid) firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
       }
     });
     if (firstInvalid) firstInvalid.focus();
   }
 
   function collectAndValidate() {
+    const fechaNacimiento = els.fechaNacimiento.value.trim();
+    let edadVal = els.edad.value === '' ? '' : Number(els.edad.value);
+
+    const errors = {};
+    if (fechaNacimiento) {
+      const calc = api.calcularEdadDesdeFecha(fechaNacimiento);
+      if (calc === null) {
+        errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+      } else {
+        edadVal = calc;
+      }
+    }
+
     const payload = {
+      tipo_documento: els.tipoDocumento.value.trim(),
+      numero_documento: els.numeroDocumento.value.replace(/\D+/g, ''),
       nombre_nino: els.nombreNino.value.trim(),
-      edad: els.edad.value === '' ? '' : Number(els.edad.value),
+      fecha_nacimiento: fechaNacimiento,
+      edad: edadVal,
       sexo: els.sexo.value.trim(),
       departamento: els.departamento.value.trim(),
       municipio: els.municipio.value.trim(),
@@ -245,17 +292,28 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
+      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
-    const errors = {};
+    if (!payload.autorizacion_datos) {
+      errors.autorizacion_datos =
+        'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
+    }
+    if (!payload.tipo_documento) {
+      errors.tipo_documento = 'Seleccione el tipo de documento.';
+    }
+    if (!/^[0-9]{5,15}$/.test(payload.numero_documento)) {
+      errors.numero_documento = 'Ingrese un número de documento numérico válido (5 a 15 dígitos).';
+    }
     if (payload.nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
     if (
       payload.edad === '' ||
       !Number.isInteger(payload.edad) ||
       payload.edad < 0 ||
       payload.edad > MAX_EDAD
-    )
-      errors.edad = 'Seleccione una edad de 0 a 12 años.';
+    ) {
+      errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
+    }
     if (!['Niño', 'Niña'].includes(payload.sexo))
       errors.sexo = 'Seleccione si es Niño o Niña.';
     if (!payload.departamento) errors.departamento = 'Seleccione el departamento.';
@@ -272,6 +330,7 @@
 
   function resetForm() {
     clearErrors();
+    identityLookup.reset();
     els.ninoForm.reset();
     if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
       els.departamento.value = DEFAULT_DEPARTAMENTO;
@@ -322,7 +381,7 @@
 
   els.btnDismissSuccess.addEventListener('click', () => {
     els.successBanner.classList.add('hidden');
-    els.nombreNino.focus();
+    els.tipoDocumento.focus();
   });
 
   els.ninoForm.addEventListener('submit', async (e) => {
@@ -364,7 +423,7 @@
       state.ubicaciones = ubicaciones || [];
       populateDepartamentos();
       await refreshBarrios();
-    } catch (err) {
+    } catch {
       showToast('No se pudieron cargar las ubicaciones.', 'error');
     }
   }

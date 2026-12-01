@@ -25,6 +25,21 @@ const config = {
   sqliteDbPath: process.env.SQLITE_DB_PATH
     ? path.resolve(process.cwd(), process.env.SQLITE_DB_PATH)
     : path.resolve(__dirname, '../data/registro_navidad.db'),
+
+  // Servicio institucional autorizado de consulta de identidad (solo backend, nunca expuesto al cliente)
+  identityApi: {
+    url: (process.env.IDENTITY_API_URL || '').trim(),
+    method: (process.env.IDENTITY_API_METHOD || 'POST').trim().toUpperCase(),
+    authType: (process.env.IDENTITY_API_AUTH_TYPE || 'bearer').trim().toLowerCase(),
+    token: (process.env.IDENTITY_API_TOKEN || '').trim(),
+    apiKey: (process.env.IDENTITY_API_KEY || '').trim(),
+    apiKeyHeader: (process.env.IDENTITY_API_KEY_HEADER || 'x-api-key').trim(),
+    timeoutMs: Math.min(15000, Math.max(1500, Number(process.env.IDENTITY_API_TIMEOUT_MS) || 6000)),
+    oauthTokenUrl: (process.env.IDENTITY_OAUTH_TOKEN_URL || '').trim(),
+    oauthClientId: (process.env.IDENTITY_OAUTH_CLIENT_ID || '').trim(),
+    oauthClientSecret: (process.env.IDENTITY_OAUTH_CLIENT_SECRET || '').trim(),
+    oauthScope: (process.env.IDENTITY_OAUTH_SCOPE || '').trim(),
+  },
 };
 
 config.useSupabase = Boolean(config.supabaseUrl && config.supabaseServiceRoleKey);

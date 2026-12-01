@@ -97,7 +97,61 @@
         <div id="form-alert" class="inline-alert hidden" role="alert"></div>
 
         <form id="nino-form" class="registro-form" novalidate>
+          <!-- Autorización previa de tratamiento de datos (Ley 1581 de 2012) -->
+          <div id="consent-box" class="consent-box">
+            <label class="consent-checkbox-label" for="autorizacion_datos">
+              <input type="checkbox" id="autorizacion_datos" name="autorizacion_datos" required />
+              <span>
+                <strong>Autorización de tratamiento de datos personales (Ley 1581 de 2012) <span class="required-mark">*</span></strong>
+                <span class="consent-legal-note">
+                  Como padre, madre o acudiente del menor, autorizo de manera previa, expresa e informada el tratamiento y verificación de sus datos personales bajo las reglas especiales de protección de niños, niñas y adolescentes (Art. 7, Ley 1581 de 2012 y Decreto 1377 de 2013), únicamente para organizar la entrega de regalos navideños.
+                </span>
+              </span>
+            </label>
+            <span class="field-error" id="err-autorizacion_datos"></span>
+          </div>
+
           <div class="form-grid">
+            <!-- Tipo de documento -->
+            <div class="form-group">
+              <label for="tipo_documento" class="form-label">
+                Tipo de documento <span class="required-mark">*</span>
+              </label>
+              <select id="tipo_documento" name="tipo_documento" class="form-control form-select" required>
+                <option value="">Seleccione tipo de documento...</option>
+                <option value="RC">Registro Civil (RC)</option>
+                <option value="TI">Tarjeta de Identidad (TI)</option>
+                <option value="NUIP">NUIP</option>
+                <option value="PPT">Permiso por Protección Temporal (PPT)</option>
+                <option value="CE">Cédula de Extranjería (CE)</option>
+                <option value="PAS">Pasaporte</option>
+              </select>
+              <span class="field-error" id="err-tipo_documento"></span>
+            </div>
+
+            <!-- Número de documento (consulta automática con debounce de 400 ms) -->
+            <div class="form-group">
+              <label for="numero_documento" class="form-label">
+                Número de documento <span class="required-mark">*</span>
+              </label>
+              <input
+                type="tel"
+                id="numero_documento"
+                name="numero_documento"
+                class="form-control"
+                inputmode="numeric"
+                pattern="[0-9]{5,15}"
+                placeholder="Ej. 1067890123"
+                maxlength="15"
+                autocomplete="off"
+                required
+              />
+              <span class="field-error" id="err-numero_documento"></span>
+            </div>
+
+            <!-- Estado visual de consulta automática de identidad -->
+            <div id="lookup-status" class="lookup-status form-group-span-2 hidden" role="status" aria-live="polite"></div>
+
             <!-- Nombre completo del niño -->
             <div class="form-group form-group-span-2">
               <label for="nombre_nino" class="form-label">
@@ -116,6 +170,20 @@
               <span class="field-error" id="err-nombre_nino"></span>
             </div>
 
+            <!-- Fecha de nacimiento (opcional; calcula la edad automáticamente) -->
+            <div class="form-group">
+              <label for="fecha_nacimiento" class="form-label">
+                Fecha de nacimiento <span class="optional-tag">(opcional)</span>
+              </label>
+              <input
+                type="date"
+                id="fecha_nacimiento"
+                name="fecha_nacimiento"
+                class="form-control"
+              />
+              <span class="field-error" id="err-fecha_nacimiento"></span>
+            </div>
+
             <!-- Edad (0 a 12 años) -->
             <div class="form-group">
               <label for="edad" class="form-label">
@@ -128,7 +196,7 @@
             </div>
 
             <!-- Sexo (Niño / Niña) -->
-            <div class="form-group">
+            <div class="form-group form-group-span-2">
               <label for="sexo" class="form-label">
                 Sexo <span class="required-mark">*</span>
               </label>
@@ -288,6 +356,7 @@
 
   <script src="./js/snow.js"></script>
   <script src="./js/api.js"></script>
+  <script src="./js/identityLookup.js"></script>
   <script src="./js/registro.js"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@
 
   // Hash SHA-256 de las credenciales en modo estático (nunca texto plano en la interfaz)
   const STATIC_AUTH_HASH = '2d809603ca0bb5d0c487827613811cd840052df58caaf956c0a24b0cfde6452e';
+  const TIPOS_DOC_VALIDOS = new Set(['RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS']);
 
   let modePromise = null;
   let ubicacionesCache = null;
@@ -38,8 +39,36 @@
       .trim();
   }
 
-  function cleanPhone(value) {
+  function cleanDigits(value) {
     return String(value ?? '').replace(/\D+/g, '');
+  }
+
+  function calcularEdadDesdeFecha(fechaStr) {
+    const cleaned = cleanText(fechaStr);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+    if (!match) return null;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+    const d = new Date(Date.UTC(year, month - 1, day));
+    if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+      return null;
+    }
+
+    const now = new Date();
+    const ry = now.getFullYear();
+    const rm = now.getMonth() + 1;
+    const rd = now.getDate();
+    if (year > ry || (year === ry && month > rm) || (year === ry && month === rm && day > rd)) {
+      return null;
+    }
+
+    let age = ry - year;
+    if (rm < month || (rm === month && rd < day)) age -= 1;
+    return age >= 0 && age <= 120 ? age : null;
   }
 
   function makeHttpError(message, status = 400, errors = null) {
@@ -100,9 +129,6 @@
     return modePromise;
   }
 
-  // ==========================================================================
-  // Cliente HTTP para Modo Servidor (Express + Supabase / SQLite)
-  // ==========================================================================
   async function backendRequest(path, options = {}) {
     const response = await fetch(path, {
       credentials: 'same-origin',
@@ -123,7 +149,7 @@
 
     if (!response.ok) {
       throw makeHttpError(
-        (body && body.error) || 'Error en la comunicación con el servidor.',
+        (body && body.error) || (body && body.message) || 'Error en la comunicación con el servidor.',
         response.status,
         (body && body.errors) || null
       );
@@ -132,9 +158,6 @@
     return body;
   }
 
-  // ==========================================================================
-  // Motor Persistente Local para Modo GitHub Pages (tabla `ninos_navidad`)
-  // ==========================================================================
   function readJson(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -209,7 +232,8 @@
       result = result.filter(
         (r) =>
           normalizeText(r.nombre_nino).includes(q) ||
-          normalizeText(r.nombre_acudiente).includes(q)
+          normalizeText(r.nombre_acudiente).includes(q) ||
+          String(r.numero_documento || '').includes(q)
       );
     }
 
@@ -246,19 +270,39 @@
 
   function validateStaticNino(raw = {}) {
     const errors = {};
+    const tipo_documento = cleanText(raw.tipo_documento).toUpperCase();
+    const numero_documento = cleanDigits(raw.numero_documento);
     const nombre_nino = cleanText(raw.nombre_nino);
-    const edad = raw.edad === '' || raw.edad === null || raw.edad === undefined ? NaN : Number(raw.edad);
+    const fechaNacimientoRaw = cleanText(raw.fecha_nacimiento);
+    let fecha_nacimiento = '';
+    let edad = raw.edad === '' || raw.edad === null || raw.edad === undefined ? NaN : Number(raw.edad);
     const sexo = cleanText(raw.sexo);
     const departamento = cleanText(raw.departamento);
     const municipio = cleanText(raw.municipio);
     const barrio_vereda = cleanText(raw.barrio_vereda);
     const nombre_acudiente = cleanText(raw.nombre_acudiente);
-    const telefono = cleanPhone(raw.telefono);
+    const telefono = cleanDigits(raw.telefono);
     const observaciones = cleanText(raw.observaciones).slice(0, 500);
+    const autorizacion_datos = raw.autorizacion_datos === true;
 
+    if (!TIPOS_DOC_VALIDOS.has(tipo_documento))
+      errors.tipo_documento = 'Seleccione un tipo de documento válido.';
+    if (!/^[0-9]{5,15}$/.test(numero_documento))
+      errors.numero_documento = 'Ingrese un número de documento numérico válido (5 a 15 dígitos).';
     if (nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
+
+    if (fechaNacimientoRaw) {
+      const calc = calcularEdadDesdeFecha(fechaNacimientoRaw);
+      if (calc === null) {
+        errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+      } else {
+        fecha_nacimiento = fechaNacimientoRaw;
+        edad = calc;
+      }
+    }
+
     if (!Number.isInteger(edad) || edad < 0 || edad > 12)
-      errors.edad = 'Seleccione una edad válida entre 0 y 12 años.';
+      errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
     if (!['Niño', 'Niña'].includes(sexo))
       errors.sexo = 'Seleccione si es Niño o Niña.';
     if (!departamento) errors.departamento = 'Seleccione un departamento.';
@@ -269,6 +313,9 @@
       errors.nombre_acudiente = 'Ingrese el nombre del padre, madre o acudiente.';
     if (!/^[0-9]{7,15}$/.test(telefono))
       errors.telefono = 'Ingrese un número de contacto numérico válido (7 a 15 dígitos).';
+    if (!autorizacion_datos)
+      errors.autorizacion_datos =
+        'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
 
     if (Object.keys(errors).length > 0) {
       throw makeHttpError(
@@ -279,7 +326,10 @@
     }
 
     return {
+      tipo_documento,
+      numero_documento,
       nombre_nino,
+      fecha_nacimiento,
       edad,
       sexo,
       departamento,
@@ -288,6 +338,8 @@
       nombre_acudiente,
       telefono,
       observaciones,
+      autorizacion_datos: true,
+      clave_duplicado_doc: `${tipo_documento}|${numero_documento}`,
       clave_duplicado_tel: `${normalizeText(nombre_nino)}|${telefono}`,
       clave_duplicado_acu: `${normalizeText(nombre_nino)}|${normalizeText(nombre_acudiente)}`,
     };
@@ -312,7 +364,10 @@
 
     const headers = [
       'N.°',
+      'Tipo doc.',
+      'Documento',
       'Nombre del niño',
+      'Fecha nacimiento',
       'Edad',
       'Sexo',
       'Departamento',
@@ -326,7 +381,10 @@
 
     const dataRows = registros.map((nino, idx) => [
       idx + 1,
+      nino.tipo_documento || '',
+      nino.numero_documento || '',
       nino.nombre_nino,
+      nino.fecha_nacimiento || '',
       `${nino.edad} ${nino.edad === 1 ? 'año' : 'años'}`,
       nino.sexo,
       nino.departamento,
@@ -354,9 +412,12 @@
       const ws = window.XLSX.utils.aoa_to_sheet(sheetData);
       ws['!cols'] = [
         { wch: 6 },
-        { wch: 28 },
         { wch: 10 },
-        { wch: 12 },
+        { wch: 15 },
+        { wch: 28 },
+        { wch: 15 },
+        { wch: 10 },
+        { wch: 10 },
         { wch: 18 },
         { wch: 18 },
         { wch: 24 },
@@ -384,10 +445,9 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // ==========================================================================
-  // API Unificada (elige Backend o GitHub Pages automáticamente)
-  // ==========================================================================
   window.NavidadAPI = {
+    calcularEdadDesdeFecha,
+
     async getSession() {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -395,10 +455,7 @@
       }
       const raw = sessionStorage.getItem(STORAGE_KEYS.session);
       if (!raw) {
-        return {
-          authenticated: false,
-          provider: 'github-pages',
-        };
+        return { authenticated: false, provider: 'github-pages' };
       }
       const session = JSON.parse(raw);
       return {
@@ -441,7 +498,6 @@
       return { authenticated: false, message: 'Sesión cerrada correctamente.' };
     },
 
-    // Público (solo catálogo geográfico sin datos personales)
     async getUbicaciones() {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -451,7 +507,6 @@
       return { ubicaciones };
     },
 
-    // Público (solo lista desplegable configurable)
     async listBarrios(params = {}) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -473,7 +528,6 @@
       return { barrios };
     },
 
-    // Solo administrador
     async createBarrio(payload) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -518,7 +572,6 @@
       };
     },
 
-    // Solo administrador
     async deleteBarrio(id) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -533,7 +586,69 @@
       return { deleted, message: `"${deleted.nombre}" eliminado de la lista configurable.` };
     },
 
-    // Público (solo escritura: guarda un registro sin exponer datos de otros niños)
+    /**
+     * Consulta automática de identidad contra el backend autorizado.
+     * Nunca simula resultados ni evade controles si no existe API institucional autorizada.
+     */
+    async consultarIdentidad({ tipo_documento, numero_documento, autorizacion_datos, signal }) {
+      const mode = await detectMode();
+      if (mode === 'static') {
+        return {
+          status: 'unavailable',
+          configured: false,
+          message:
+            'Servicio temporalmente no disponible. La consulta automática con Ventanilla Social / DNP requiere una integración institucional autorizada en servidor; puede ingresar los datos manualmente.',
+          data: null,
+        };
+      }
+
+      try {
+        const res = await fetch('./api/identidad/consultar', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tipo_documento, numero_documento, autorizacion_datos }),
+          signal,
+        });
+
+        let body = null;
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          body = await res.json();
+        }
+
+        if (body && body.status) {
+          return {
+            status: body.status,
+            configured: body.configured,
+            message: body.message || body.error || 'No fue posible realizar la consulta.',
+            data: body.data || null,
+          };
+        }
+
+        if (res.status === 404) {
+          return { status: 'not_found', message: 'Documento no encontrado.', data: null };
+        }
+        if (res.status === 503 || res.status === 429) {
+          return {
+            status: 'unavailable',
+            message: 'Servicio temporalmente no disponible.',
+            data: null,
+          };
+        }
+        return { status: 'error', message: 'No fue posible realizar la consulta.', data: null };
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return { status: 'aborted', message: '', data: null };
+        }
+        return {
+          status: 'error',
+          message: 'No fue posible realizar la consulta.',
+          data: null,
+        };
+      }
+    },
+
     async createNino(payload) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -544,6 +659,14 @@
       }
       const valid = validateStaticNino(payload);
       const all = readJson(STORAGE_KEYS.ninos, []);
+
+      const dupDoc = all.find((r) => r.clave_duplicado_doc === valid.clave_duplicado_doc);
+      if (dupDoc) {
+        throw makeHttpError(
+          `Ya existe un niño registrado con el documento ${valid.tipo_documento} ${valid.numero_documento}.`,
+          409
+        );
+      }
 
       const dup = all.find(
         (r) =>
@@ -561,6 +684,7 @@
       const record = {
         id: generateId(),
         ...valid,
+        fecha_autorizacion: now,
         fecha_registro: now,
         fecha_actualizacion: now,
       };
@@ -574,7 +698,6 @@
       };
     },
 
-    // Solo administrador
     async listNinos(filters = {}) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -591,7 +714,6 @@
       };
     },
 
-    // Solo administrador
     async getStats() {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -602,7 +724,6 @@
       return { stats: computeStats(all) };
     },
 
-    // Solo administrador
     async updateNino(id, payload) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -617,6 +738,16 @@
       const idx = all.findIndex((r) => r.id === id);
       if (idx === -1) {
         throw makeHttpError('No se encontró el registro del niño que intenta editar.', 404);
+      }
+
+      const dupDoc = all.find(
+        (r) => r.id !== id && r.clave_duplicado_doc === valid.clave_duplicado_doc
+      );
+      if (dupDoc) {
+        throw makeHttpError(
+          `Otro registro ya tiene asignado el documento ${valid.tipo_documento} ${valid.numero_documento}.`,
+          409
+        );
       }
 
       const dup = all.find(
@@ -648,7 +779,6 @@
       };
     },
 
-    // Solo administrador
     async deleteNino(id) {
       const mode = await detectMode();
       if (mode === 'backend') {
@@ -671,7 +801,6 @@
       };
     },
 
-    // Solo administrador
     async exportExcel(filters = {}) {
       const mode = await detectMode();
       if (mode === 'backend') {

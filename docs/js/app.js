@@ -62,7 +62,13 @@
     btnCancelEdit: document.getElementById('btn-cancel-edit'),
     formAlert: document.getElementById('form-alert'),
 
+    consentBox: document.getElementById('consent-box'),
+    autorizacionDatos: document.getElementById('autorizacion_datos'),
+    tipoDocumento: document.getElementById('tipo_documento'),
+    numeroDocumento: document.getElementById('numero_documento'),
+    lookupStatus: document.getElementById('lookup-status'),
     nombreNino: document.getElementById('nombre_nino'),
+    fechaNacimiento: document.getElementById('fecha_nacimiento'),
     edad: document.getElementById('edad'),
     sexo: document.getElementById('sexo'),
     departamento: document.getElementById('departamento'),
@@ -121,6 +127,22 @@
     toastContainer: document.getElementById('toast-container'),
   };
 
+  const DEFAULT_DEPARTAMENTO = 'Córdoba';
+  const MAX_EDAD = 12;
+
+  const identityLookup = window.attachIdentityLookup({
+    tipoEl: els.tipoDocumento,
+    numeroEl: els.numeroDocumento,
+    consentEl: els.autorizacionDatos,
+    statusEl: els.lookupStatus,
+    nombreEl: els.nombreNino,
+    fechaEl: els.fechaNacimiento,
+    edadEl: els.edad,
+    sexoEl: els.sexo,
+    maxAge: MAX_EDAD,
+    requireConsent: false,
+  });
+
   // ==========================================================================
   // Utilidades
   // ==========================================================================
@@ -172,8 +194,12 @@
     return `${str.slice(0, 3)}••••${str.slice(-2)}`;
   }
 
-  const DEFAULT_DEPARTAMENTO = 'Córdoba';
-  const MAX_EDAD = 12;
+  function maskDocument(docNumber) {
+    const str = String(docNumber || '').replace(/\D+/g, '');
+    if (!str) return '—';
+    if (str.length <= 3) return '•••';
+    return `${'•'.repeat(Math.max(4, str.length - 3))}${str.slice(-3)}`;
+  }
 
   function populateAgeSelects() {
     // Formulario y filtro: 0 hasta 12 años
@@ -333,7 +359,11 @@
   // ==========================================================================
   function clearFormErrors() {
     const fieldIds = [
+      'autorizacion_datos',
+      'tipo_documento',
+      'numero_documento',
       'nombre_nino',
+      'fecha_nacimiento',
       'edad',
       'sexo',
       'departamento',
@@ -349,7 +379,11 @@
     });
 
     [
+      els.consentBox,
+      els.tipoDocumento,
+      els.numeroDocumento,
       els.nombreNino,
+      els.fechaNacimiento,
       els.edad,
       els.sexo,
       els.departamento,
@@ -359,7 +393,7 @@
       els.nombreAcudiente,
       els.telefono,
       els.observaciones,
-    ].forEach((el) => el.classList.remove('is-invalid'));
+    ].forEach((el) => el && el.classList.remove('is-invalid'));
 
     els.formAlert.classList.add('hidden');
     els.formAlert.textContent = '';
@@ -367,7 +401,11 @@
 
   function showFieldErrors(errors = {}) {
     const controlMap = {
+      autorizacion_datos: els.consentBox,
+      tipo_documento: els.tipoDocumento,
+      numero_documento: els.numeroDocumento,
       nombre_nino: els.nombreNino,
+      fecha_nacimiento: els.fechaNacimiento,
       edad: els.edad,
       sexo: els.sexo,
       departamento: els.departamento,
@@ -385,7 +423,7 @@
       const inputEl = controlMap[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = inputEl;
+        if (!firstInvalid) firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
       }
     });
 
@@ -395,9 +433,25 @@
   }
 
   function collectAndValidateForm() {
+    const fechaNacimiento = els.fechaNacimiento.value.trim();
+    let edadVal = els.edad.value === '' ? '' : Number(els.edad.value);
+
+    const errors = {};
+    if (fechaNacimiento) {
+      const calc = api.calcularEdadDesdeFecha(fechaNacimiento);
+      if (calc === null) {
+        errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
+      } else {
+        edadVal = calc;
+      }
+    }
+
     const payload = {
+      tipo_documento: els.tipoDocumento.value.trim(),
+      numero_documento: els.numeroDocumento.value.replace(/\D+/g, ''),
       nombre_nino: els.nombreNino.value.trim(),
-      edad: els.edad.value === '' ? '' : Number(els.edad.value),
+      fecha_nacimiento: fechaNacimiento,
+      edad: edadVal,
       sexo: els.sexo.value.trim(),
       departamento: els.departamento.value.trim(),
       municipio: els.municipio.value.trim(),
@@ -405,9 +459,19 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
+      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
-    const errors = {};
+    if (!payload.autorizacion_datos) {
+      errors.autorizacion_datos =
+        'Se requiere la autorización del padre, madre o acudiente conforme a la Ley 1581 de 2012.';
+    }
+    if (!payload.tipo_documento) {
+      errors.tipo_documento = 'Seleccione el tipo de documento.';
+    }
+    if (!/^[0-9]{5,15}$/.test(payload.numero_documento)) {
+      errors.numero_documento = 'Ingrese un número de documento numérico válido (5 a 15 dígitos).';
+    }
     if (payload.nombre_nino.length < 2) {
       errors.nombre_nino = 'Ingrese el nombre completo del niño.';
     }
@@ -417,7 +481,7 @@
       payload.edad < 0 ||
       payload.edad > MAX_EDAD
     ) {
-      errors.edad = 'Seleccione una edad de 0 a 12 años.';
+      errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
     }
     if (!['Niño', 'Niña'].includes(payload.sexo)) {
       errors.sexo = 'Seleccione si es Niño o Niña.';
@@ -443,6 +507,7 @@
 
   function resetForm(exitEditMode = true) {
     clearFormErrors();
+    identityLookup.reset();
     els.ninoForm.reset();
     if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
       els.departamento.value = DEFAULT_DEPARTAMENTO;
@@ -462,14 +527,21 @@
 
   async function enterEditMode(record) {
     clearFormErrors();
+    identityLookup.reset();
     state.editingId = record.id;
     els.editingId.value = record.id;
 
-    els.nombreNino.value = record.nombre_nino;
-    els.edad.value = String(record.edad);
-    els.sexo.value = record.sexo;
-    els.departamento.value = record.departamento;
-    populateMunicipios(record.departamento, record.municipio);
+    identityLookup.suppressWhile(() => {
+      els.autorizacionDatos.checked = true;
+      els.tipoDocumento.value = record.tipo_documento || '';
+      els.numeroDocumento.value = record.numero_documento || '';
+      els.nombreNino.value = record.nombre_nino;
+      els.fechaNacimiento.value = record.fecha_nacimiento || '';
+      els.edad.value = String(record.edad);
+      els.sexo.value = record.sexo;
+      els.departamento.value = record.departamento;
+      populateMunicipios(record.departamento, record.municipio);
+    });
 
     await refreshApplicableBarrios(record.barrio_vereda);
     if (state.useBarrioDropdown && state.barriosConfig.some((b) => b.nombre === record.barrio_vereda)) {
@@ -595,7 +667,7 @@
       } else {
         els.emptyTitle.textContent = 'Aún no hay niños registrados';
         els.emptyDesc.textContent =
-          'Utilice el formulario superior para registrar al primer niño de esta celebración navideña.';
+          'Los registros realizados en la página principal o desde el formulario inferior aparecerán aquí.';
         els.btnEmptyResetFilters.classList.add('hidden');
       }
       updatePrintMetadata();
@@ -615,7 +687,18 @@
       tdNum.className = 'col-num';
       tdNum.textContent = String(index + 1);
 
-      // 2. Nombre del niño (+ observaciones si existen)
+      // 2. Documento (siempre enmascarado en pantalla por Ley 1581 de 2012)
+      const tdDoc = document.createElement('td');
+      tdDoc.className = 'doc-cell';
+      if (nino.tipo_documento) {
+        const typeBadge = document.createElement('span');
+        typeBadge.className = 'doc-type-badge';
+        typeBadge.textContent = nino.tipo_documento;
+        tdDoc.appendChild(typeBadge);
+      }
+      tdDoc.appendChild(document.createTextNode(maskDocument(nino.numero_documento)));
+
+      // 3. Nombre del niño (+ observaciones si existen)
       const tdNombre = document.createElement('td');
       const nameDiv = document.createElement('div');
       nameDiv.className = 'child-name-cell';
@@ -629,12 +712,12 @@
         tdNombre.appendChild(obsSpan);
       }
 
-      // 3. Edad
+      // 4. Edad
       const tdEdad = document.createElement('td');
       tdEdad.className = 'col-edad';
       tdEdad.textContent = formatEdad(nino.edad);
 
-      // 4. Sexo
+      // 5. Sexo
       const tdSexo = document.createElement('td');
       tdSexo.className = 'col-sexo';
       const badge = document.createElement('span');
@@ -643,7 +726,7 @@
       badge.textContent = nino.sexo;
       tdSexo.appendChild(badge);
 
-      // 5. Barrio o vereda (+ municipio y departamento)
+      // 6. Barrio o vereda (+ municipio y departamento)
       const tdUbicacion = document.createElement('td');
       const barrioDiv = document.createElement('div');
       barrioDiv.className = 'location-primary';
@@ -653,23 +736,23 @@
       muniSub.textContent = `${nino.municipio}, ${nino.departamento}`;
       tdUbicacion.append(barrioDiv, muniSub);
 
-      // 6. Nombre del acudiente
+      // 7. Nombre del acudiente
       const tdAcudiente = document.createElement('td');
       tdAcudiente.textContent = state.privacyMode
         ? maskName(nino.nombre_acudiente)
         : nino.nombre_acudiente;
 
-      // 7. Teléfono
+      // 8. Teléfono
       const tdTel = document.createElement('td');
       tdTel.className = 'phone-cell';
       tdTel.textContent = state.privacyMode ? maskPhone(nino.telefono) : nino.telefono;
 
-      // 8. Fecha de registro
+      // 9. Fecha de registro
       const tdFecha = document.createElement('td');
       tdFecha.className = 'date-cell';
       tdFecha.textContent = formatDate(nino.fecha_registro);
 
-      // 9. Acciones (Editar / Eliminar)
+      // 10. Acciones (Editar / Eliminar)
       const tdActions = document.createElement('td');
       tdActions.className = 'col-actions no-print';
       const actionWrap = document.createElement('div');
@@ -692,13 +775,14 @@
       actionWrap.append(btnEdit, btnDelete);
       tdActions.appendChild(actionWrap);
 
-      // 10. Columna solo para impresión (firma/entrega)
+      // 11. Columna solo para impresión (firma/entrega)
       const tdPrintSign = document.createElement('td');
       tdPrintSign.className = 'print-only-col';
       tdPrintSign.textContent = '';
 
       tr.append(
         tdNum,
+        tdDoc,
         tdNombre,
         tdEdad,
         tdSexo,

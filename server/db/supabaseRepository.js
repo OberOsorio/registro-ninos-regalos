@@ -3,7 +3,23 @@ const { applyFiltersInMemory } = require('./sqliteRepository');
 const { DuplicateError, NotFoundError } = require('./errors');
 
 const PUBLIC_COLUMNS =
-  'id, nombre_nino, edad, sexo, departamento, municipio, barrio_vereda, nombre_acudiente, telefono, observaciones, fecha_registro, fecha_actualizacion';
+  'id, tipo_documento, numero_documento, nombre_nino, fecha_nacimiento, edad, sexo, departamento, municipio, barrio_vereda, nombre_acudiente, telefono, observaciones, autorizacion_datos, fecha_autorizacion, fecha_registro, fecha_actualizacion';
+
+function formatForDb(payload) {
+  return {
+    ...payload,
+    fecha_nacimiento: payload.fecha_nacimiento ? payload.fecha_nacimiento : null,
+  };
+}
+
+function hydrate(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    fecha_nacimiento: row.fecha_nacimiento || '',
+    autorizacion_datos: Boolean(row.autorizacion_datos),
+  };
+}
 
 function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
   const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
@@ -35,7 +51,7 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
       const { data, error } = await query;
       if (error) throw new Error(`Error consultando Supabase: ${error.message}`);
 
-      return applyFiltersInMemory(data || [], filters);
+      return applyFiltersInMemory((data || []).map(hydrate), filters);
     },
 
     async getNinoById(id) {
@@ -46,12 +62,16 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
         .maybeSingle();
 
       if (error) throw new Error(`Error consultando registro en Supabase: ${error.message}`);
-      return data || null;
+      return hydrate(data || null);
     },
 
     async createNino(payload) {
-      // Pre-check duplicates via parameterized queries for a clear Spanish error message
-      const [byTel, byAcu] = await Promise.all([
+      const [byDoc, byTel, byAcu] = await Promise.all([
+        supabase
+          .from('ninos_navidad')
+          .select('id')
+          .eq('clave_duplicado_doc', payload.clave_duplicado_doc)
+          .limit(1),
         supabase
           .from('ninos_navidad')
           .select('id')
@@ -64,8 +84,15 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
           .limit(1),
       ]);
 
+      if (byDoc.error) throw new Error(`Error validando duplicados en Supabase: ${byDoc.error.message}`);
       if (byTel.error) throw new Error(`Error validando duplicados en Supabase: ${byTel.error.message}`);
       if (byAcu.error) throw new Error(`Error validando duplicados en Supabase: ${byAcu.error.message}`);
+
+      if (byDoc.data && byDoc.data.length > 0) {
+        throw new DuplicateError(
+          `Ya existe un niño registrado con el documento ${payload.tipo_documento} ${payload.numero_documento}.`
+        );
+      }
 
       if ((byTel.data && byTel.data.length > 0) || (byAcu.data && byAcu.data.length > 0)) {
         throw new DuplicateError(
@@ -75,20 +102,20 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
 
       const { data, error } = await supabase
         .from('ninos_navidad')
-        .insert([payload])
+        .insert([formatForDb(payload)])
         .select(PUBLIC_COLUMNS)
         .single();
 
       if (error) {
         if (error.code === '23505') {
           throw new DuplicateError(
-            `Ya existe un registro para "${payload.nombre_nino}" con el mismo acudiente o número de contacto.`
+            'Ya existe un registro duplicado para este documento o niño.'
           );
         }
         throw new Error(`Error guardando niño en Supabase: ${error.message}`);
       }
 
-      return data;
+      return hydrate(data);
     },
 
     async updateNino(id, payload) {
@@ -97,7 +124,13 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
         throw new NotFoundError('No se encontró el registro del niño que intenta editar.');
       }
 
-      const [byTel, byAcu] = await Promise.all([
+      const [byDoc, byTel, byAcu] = await Promise.all([
+        supabase
+          .from('ninos_navidad')
+          .select('id')
+          .eq('clave_duplicado_doc', payload.clave_duplicado_doc)
+          .neq('id', id)
+          .limit(1),
         supabase
           .from('ninos_navidad')
           .select('id')
@@ -112,8 +145,15 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
           .limit(1),
       ]);
 
+      if (byDoc.error) throw new Error(`Error validando duplicados en Supabase: ${byDoc.error.message}`);
       if (byTel.error) throw new Error(`Error validando duplicados en Supabase: ${byTel.error.message}`);
       if (byAcu.error) throw new Error(`Error validando duplicados en Supabase: ${byAcu.error.message}`);
+
+      if (byDoc.data && byDoc.data.length > 0) {
+        throw new DuplicateError(
+          `Otro registro ya tiene asignado el documento ${payload.tipo_documento} ${payload.numero_documento}.`
+        );
+      }
 
       if ((byTel.data && byTel.data.length > 0) || (byAcu.data && byAcu.data.length > 0)) {
         throw new DuplicateError(
@@ -123,7 +163,7 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
 
       const { data, error } = await supabase
         .from('ninos_navidad')
-        .update(payload)
+        .update(formatForDb(payload))
         .eq('id', id)
         .select(PUBLIC_COLUMNS)
         .single();
@@ -131,13 +171,13 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
       if (error) {
         if (error.code === '23505') {
           throw new DuplicateError(
-            `Otro registro ya coincide con "${payload.nombre_nino}" y el mismo acudiente o número de contacto.`
+            'Otro registro ya coincide con este documento o con el mismo niño y acudiente.'
           );
         }
         throw new Error(`Error actualizando registro en Supabase: ${error.message}`);
       }
 
-      return data;
+      return hydrate(data);
     },
 
     async deleteNino(id) {
@@ -201,7 +241,6 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
         .order('nombre', { ascending: true });
 
       if (error) {
-        // If optional barrios_config table wasn't created yet, fail softly
         if (error.code === '42P01') return [];
         throw new Error(`Error consultando barrios configurados: ${error.message}`);
       }

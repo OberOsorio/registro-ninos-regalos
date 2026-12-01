@@ -7,7 +7,10 @@ const { DuplicateError, NotFoundError } = require('./errors');
 
 const PUBLIC_COLUMNS = [
   'id',
+  'tipo_documento',
+  'numero_documento',
   'nombre_nino',
+  'fecha_nacimiento',
   'edad',
   'sexo',
   'departamento',
@@ -16,6 +19,8 @@ const PUBLIC_COLUMNS = [
   'nombre_acudiente',
   'telefono',
   'observaciones',
+  'autorizacion_datos',
+  'fecha_autorizacion',
   'fecha_registro',
   'fecha_actualizacion',
 ].join(', ');
@@ -28,7 +33,8 @@ function applyFiltersInMemory(rows, filters = {}) {
     result = result.filter(
       (r) =>
         normalizeText(r.nombre_nino).includes(q) ||
-        normalizeText(r.nombre_acudiente).includes(q)
+        normalizeText(r.nombre_acudiente).includes(q) ||
+        String(r.numero_documento || '').includes(q)
     );
   }
 
@@ -68,6 +74,15 @@ function applyFiltersInMemory(rows, filters = {}) {
   return result;
 }
 
+function hydrateRow(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    autorizacion_datos: Boolean(row.autorizacion_datos),
+    fecha_nacimiento: row.fecha_nacimiento || '',
+  };
+}
+
 function createSqliteRepository(dbPath) {
   const dir = path.dirname(dbPath);
   fs.mkdirSync(dir, { recursive: true });
@@ -79,7 +94,10 @@ function createSqliteRepository(dbPath) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS ninos_navidad (
       id TEXT PRIMARY KEY,
+      tipo_documento TEXT NOT NULL CHECK (tipo_documento IN ('RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS')),
+      numero_documento TEXT NOT NULL,
       nombre_nino TEXT NOT NULL,
+      fecha_nacimiento TEXT NOT NULL DEFAULT '',
       edad INTEGER NOT NULL CHECK (edad >= 0 AND edad <= 12),
       sexo TEXT NOT NULL CHECK (sexo IN ('Niño', 'Niña')),
       departamento TEXT NOT NULL,
@@ -88,6 +106,9 @@ function createSqliteRepository(dbPath) {
       nombre_acudiente TEXT NOT NULL,
       telefono TEXT NOT NULL,
       observaciones TEXT NOT NULL DEFAULT '',
+      autorizacion_datos INTEGER NOT NULL DEFAULT 1 CHECK (autorizacion_datos = 1),
+      fecha_autorizacion TEXT NOT NULL,
+      clave_duplicado_doc TEXT NOT NULL UNIQUE,
       clave_duplicado_tel TEXT NOT NULL UNIQUE,
       clave_duplicado_acu TEXT NOT NULL UNIQUE,
       fecha_registro TEXT NOT NULL,
@@ -115,19 +136,29 @@ function createSqliteRepository(dbPath) {
 
     async listNinos(filters = {}) {
       const stmt = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM ninos_navidad ORDER BY fecha_registro DESC`);
-      const allRows = stmt.all();
+      const allRows = stmt.all().map(hydrateRow);
       return applyFiltersInMemory(allRows, filters);
     },
 
     async getNinoById(id) {
       const stmt = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM ninos_navidad WHERE id = ?`);
-      return stmt.get(id) || null;
+      return hydrateRow(stmt.get(id) || null);
     },
 
     async createNino(data) {
+      const existingDoc = db
+        .prepare('SELECT id FROM ninos_navidad WHERE clave_duplicado_doc = ? LIMIT 1')
+        .get(data.clave_duplicado_doc);
+
+      if (existingDoc) {
+        throw new DuplicateError(
+          `Ya existe un niño registrado con el documento ${data.tipo_documento} ${data.numero_documento}.`
+        );
+      }
+
       const existing = db
         .prepare(
-          'SELECT id, nombre_nino FROM ninos_navidad WHERE clave_duplicado_tel = ? OR clave_duplicado_acu = ? LIMIT 1'
+          'SELECT id FROM ninos_navidad WHERE clave_duplicado_tel = ? OR clave_duplicado_acu = ? LIMIT 1'
         )
         .get(data.clave_duplicado_tel, data.clave_duplicado_acu);
 
@@ -143,13 +174,18 @@ function createSqliteRepository(dbPath) {
       try {
         db.prepare(`
           INSERT INTO ninos_navidad (
-            id, nombre_nino, edad, sexo, departamento, municipio, barrio_vereda,
-            nombre_acudiente, telefono, observaciones, clave_duplicado_tel,
-            clave_duplicado_acu, fecha_registro, fecha_actualizacion
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            id, tipo_documento, numero_documento, nombre_nino, fecha_nacimiento,
+            edad, sexo, departamento, municipio, barrio_vereda, nombre_acudiente,
+            telefono, observaciones, autorizacion_datos, fecha_autorizacion,
+            clave_duplicado_doc, clave_duplicado_tel, clave_duplicado_acu,
+            fecha_registro, fecha_actualizacion
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           id,
+          data.tipo_documento,
+          data.numero_documento,
           data.nombre_nino,
+          data.fecha_nacimiento || '',
           data.edad,
           data.sexo,
           data.departamento,
@@ -158,6 +194,9 @@ function createSqliteRepository(dbPath) {
           data.nombre_acudiente,
           data.telefono,
           data.observaciones,
+          1,
+          now,
+          data.clave_duplicado_doc,
           data.clave_duplicado_tel,
           data.clave_duplicado_acu,
           now,
@@ -166,7 +205,7 @@ function createSqliteRepository(dbPath) {
       } catch (err) {
         if (String(err.message || '').includes('UNIQUE')) {
           throw new DuplicateError(
-            `Ya existe un registro para "${data.nombre_nino}" con el mismo acudiente o número de contacto.`
+            `Ya existe un registro duplicado para este documento o niño.`
           );
         }
         throw err;
@@ -179,6 +218,15 @@ function createSqliteRepository(dbPath) {
       const current = await this.getNinoById(id);
       if (!current) {
         throw new NotFoundError('No se encontró el registro del niño que intenta editar.');
+      }
+
+      const dupDoc = db
+        .prepare('SELECT id FROM ninos_navidad WHERE clave_duplicado_doc = ? AND id != ? LIMIT 1')
+        .get(data.clave_duplicado_doc, id);
+      if (dupDoc) {
+        throw new DuplicateError(
+          `Otro registro ya tiene asignado el documento ${data.tipo_documento} ${data.numero_documento}.`
+        );
       }
 
       const duplicate = db
@@ -197,12 +245,17 @@ function createSqliteRepository(dbPath) {
       try {
         db.prepare(`
           UPDATE ninos_navidad
-          SET nombre_nino = ?, edad = ?, sexo = ?, departamento = ?, municipio = ?,
-              barrio_vereda = ?, nombre_acudiente = ?, telefono = ?, observaciones = ?,
-              clave_duplicado_tel = ?, clave_duplicado_acu = ?, fecha_actualizacion = ?
+          SET tipo_documento = ?, numero_documento = ?, nombre_nino = ?, fecha_nacimiento = ?,
+              edad = ?, sexo = ?, departamento = ?, municipio = ?, barrio_vereda = ?,
+              nombre_acudiente = ?, telefono = ?, observaciones = ?,
+              clave_duplicado_doc = ?, clave_duplicado_tel = ?, clave_duplicado_acu = ?,
+              fecha_actualizacion = ?
           WHERE id = ?
         `).run(
+          data.tipo_documento,
+          data.numero_documento,
           data.nombre_nino,
+          data.fecha_nacimiento || '',
           data.edad,
           data.sexo,
           data.departamento,
@@ -211,6 +264,7 @@ function createSqliteRepository(dbPath) {
           data.nombre_acudiente,
           data.telefono,
           data.observaciones,
+          data.clave_duplicado_doc,
           data.clave_duplicado_tel,
           data.clave_duplicado_acu,
           now,
@@ -219,7 +273,7 @@ function createSqliteRepository(dbPath) {
       } catch (err) {
         if (String(err.message || '').includes('UNIQUE')) {
           throw new DuplicateError(
-            `Otro registro ya coincide con "${data.nombre_nino}" y el mismo acudiente o número de contacto.`
+            'Otro registro ya coincide con este documento o con el mismo niño y acudiente.'
           );
         }
         throw err;

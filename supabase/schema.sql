@@ -2,12 +2,10 @@
 -- REGISTRO NAVIDEÑO DE NIÑOS — Esquema de Base de Datos para Supabase
 -- ============================================================================
 -- Ejecute este script en el SQL Editor de su proyecto en Supabase.
--- Crea la tabla principal `ninos_navidad`, la tabla auxiliar `barrios_config`
--- para listas desplegables configurables de barrios/veredas, índices de
--- prevención de duplicados y seguridad a nivel de fila (RLS) para proteger
--- los datos personales de los niños.
+-- Crea la tabla principal `ninos_navidad` (con soporte de documento de identidad,
+-- fecha de nacimiento y constancia de autorización Ley 1581 de 2012), la tabla
+-- auxiliar `barrios_config`, índices anti-duplicado y Row Level Security (RLS).
 
--- Habilitar extensión para UUIDs si aún no está activa
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ----------------------------------------------------------------------------
@@ -15,7 +13,10 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.ninos_navidad (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tipo_documento TEXT NOT NULL CHECK (tipo_documento IN ('RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS')),
+  numero_documento TEXT NOT NULL CHECK (numero_documento ~ '^[0-9]{5,15}$'),
   nombre_nino TEXT NOT NULL CHECK (char_length(trim(nombre_nino)) >= 2),
+  fecha_nacimiento DATE NULL,
   edad INTEGER NOT NULL CHECK (edad >= 0 AND edad <= 12),
   sexo TEXT NOT NULL CHECK (sexo IN ('Niño', 'Niña')),
   departamento TEXT NOT NULL CHECK (char_length(trim(departamento)) >= 2),
@@ -24,13 +25,19 @@ CREATE TABLE IF NOT EXISTS public.ninos_navidad (
   nombre_acudiente TEXT NOT NULL CHECK (char_length(trim(nombre_acudiente)) >= 2),
   telefono TEXT NOT NULL CHECK (telefono ~ '^[0-9]{7,15}$'),
   observaciones TEXT NOT NULL DEFAULT '',
+  autorizacion_datos BOOLEAN NOT NULL DEFAULT TRUE CHECK (autorizacion_datos = TRUE),
+  fecha_autorizacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  clave_duplicado_doc TEXT NOT NULL,
   clave_duplicado_tel TEXT NOT NULL,
   clave_duplicado_acu TEXT NOT NULL,
   fecha_registro TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Índices únicos para prevenir registros duplicados por error
+-- Índices únicos para prevenir registros duplicados por documento o nombre+acudiente/teléfono
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ninos_navidad_duplicado_doc
+  ON public.ninos_navidad (clave_duplicado_doc);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ninos_navidad_duplicado_tel
   ON public.ninos_navidad (clave_duplicado_tel);
 
@@ -83,11 +90,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_barrios_config_unico
   ON public.barrios_config (departamento, municipio, nombre_normalizado);
 
 -- ----------------------------------------------------------------------------
--- 3. Protección de datos personales de menores (Row Level Security - RLS)
+-- 3. Protección de datos personales de menores (Ley 1581 de 2012 + RLS)
 -- ----------------------------------------------------------------------------
 -- Se habilita RLS sin políticas públicas para `anon`, impidiendo cualquier
--- acceso directo no autorizado desde el navegador. Únicamente el backend
--- autenticado (mediante `service_role`) puede consultar y gestionar los datos.
+-- lectura o modificación directa desde el navegador. Únicamente el backend
+-- autenticado (mediante `service_role`) gestiona los datos.
 ALTER TABLE public.ninos_navidad ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.barrios_config ENABLE ROW LEVEL SECURITY;
 
