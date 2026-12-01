@@ -11,7 +11,7 @@ async function startTestServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'navidad-test-'));
   const dbPath = path.join(tmpDir, 'test_ninos.db');
   const { app, repo } = createApp({
-    dbOptions: { useSupabase: false, sqliteDbPath: dbPath },
+    dbOptions: { useGoogleSheets: false, useSupabase: false, sqliteDbPath: dbPath },
     identityOptions: { identityApi: { url: '' } },
   });
 

@@ -33,7 +33,7 @@ function createApp(options = {}) {
     res.json({
       ok: true,
       database: repo.provider,
-      table: 'ninos_navidad',
+      table: repo.tabName || 'ninos_navidad',
       identityLookupConfigured: identityService.isConfigured(),
     });
   });
@@ -67,7 +67,10 @@ function createApp(options = {}) {
       console.error('[Error servidor]', err);
     }
     res.status(status).json({
-      error: status >= 500 ? 'Ocurrió un error interno en el servidor. Intente de nuevo.' : err.message,
+      error:
+        status >= 500
+          ? 'No fue posible completar la conexión con el almacenamiento. Intente nuevamente.'
+          : err.message,
     });
   });
 
@@ -79,17 +82,14 @@ if (require.main === module) {
   const server = app.listen(config.port, () => {
     console.log(`\n🎄 Registro Navideño de Niños activo en http://localhost:${config.port}`);
     console.log(
-      `   Base de datos: ${
-        repo.provider === 'supabase'
+      `   Almacenamiento principal: ${
+        repo.provider === 'google-sheets'
+          ? `Google Sheets (${repo.spreadsheetId} · pestaña ${repo.tabName})`
+          : repo.provider === 'supabase'
           ? 'Supabase PostgreSQL (tabla ninos_navidad)'
           : `SQLite persistente local (${config.sqliteDbPath}, tabla ninos_navidad)`
       }`
     );
-    if (config.usingDefaultCredentials) {
-      console.log(
-        `   Acceso inicial (desarrollo): usuario "${config.adminUser}" | configure ADMIN_PASSWORD en .env para producción.\n`
-      );
-    }
   });
 
   process.on('SIGINT', () => {

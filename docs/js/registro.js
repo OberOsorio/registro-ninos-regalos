@@ -180,17 +180,29 @@
     }
   }
 
-  async function refreshBarrios() {
+  let barriosReqSeq = 0;
+
+  async function refreshBarrios(preserveValue = '') {
+    const seq = ++barriosReqSeq;
     try {
       const { barrios } = await api.listBarrios({
         departamento: els.departamento.value,
         municipio: els.municipio.value,
       });
+      if (seq !== barriosReqSeq) return;
       state.barriosConfig = barrios || [];
-      setBarrioMode(state.barriosConfig.length > 0, '');
+      const currentVal = preserveValue || getBarrioValue();
+      if (state.barriosConfig.length > 0) {
+        const matchesList =
+          !currentVal || state.barriosConfig.some((b) => b.nombre === currentVal);
+        setBarrioMode(matchesList, currentVal);
+      } else {
+        setBarrioMode(false, currentVal);
+      }
     } catch {
+      if (seq !== barriosReqSeq) return;
       state.barriosConfig = [];
-      setBarrioMode(false, els.barrioInput.value);
+      setBarrioMode(false, preserveValue || els.barrioInput.value);
     }
   }
 
@@ -384,8 +396,11 @@
     els.tipoDocumento.focus();
   });
 
+  let isSubmitting = false;
+
   els.ninoForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     clearErrors();
     els.successBanner.classList.add('hidden');
 
@@ -397,6 +412,7 @@
       return;
     }
 
+    isSubmitting = true;
     els.btnSubmitNino.disabled = true;
     try {
       const res = await api.createNino(payload);
@@ -408,10 +424,15 @@
       showToast(res.message || '¡Niño registrado correctamente!', 'success');
     } catch (err) {
       if (err.errors) showErrors(err.errors);
-      els.formAlert.textContent = err.message || 'No se pudo guardar el registro.';
+      const msg =
+        err && err.message && !String(err.message).includes('Failed to fetch')
+          ? err.message
+          : 'Error de conexión con el servidor. Verifique su internet e intente nuevamente.';
+      els.formAlert.textContent = msg;
       els.formAlert.className = 'inline-alert inline-alert-error';
-      showToast(err.message || 'No se pudo guardar el registro.', 'error');
+      showToast(msg, 'error');
     } finally {
+      isSubmitting = false;
       els.btnSubmitNino.disabled = false;
     }
   });

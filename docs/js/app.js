@@ -975,7 +975,9 @@
     state.provider = session.provider || 'sqlite';
 
     const dbLabel =
-      state.provider === 'supabase'
+      state.provider === 'google-sheets'
+        ? 'Google Sheets (REGISTRO_NAVIDAD)'
+        : state.provider === 'supabase'
         ? 'Supabase'
         : state.provider === 'github-pages'
         ? 'GitHub Pages (persistente)'
@@ -1116,8 +1118,11 @@
   });
 
   // Enviar formulario (Registrar niño o Guardar cambios)
+  let isSubmitting = false;
+
   els.ninoForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     clearFormErrors();
 
     const { payload, errors, isValid } = collectAndValidateForm();
@@ -1128,6 +1133,7 @@
       return;
     }
 
+    isSubmitting = true;
     els.btnSubmitNino.disabled = true;
     try {
       let res;
@@ -1142,16 +1148,21 @@
       await loadRegistros();
     } catch (err) {
       if (err.status === 401) {
-        showAuthScreen(false);
+        showAuthScreen();
         return;
       }
       if (err.errors) {
         showFieldErrors(err.errors);
       }
-      els.formAlert.textContent = err.message || 'No se pudo guardar el registro.';
+      const msg =
+        err && err.message && !String(err.message).includes('Failed to fetch')
+          ? err.message
+          : 'Error de conexión con el servidor. Verifique su internet e intente nuevamente.';
+      els.formAlert.textContent = msg;
       els.formAlert.className = 'inline-alert inline-alert-error';
-      showToast(err.message || 'No se pudo guardar el registro.', 'error');
+      showToast(msg, 'error');
     } finally {
+      isSubmitting = false;
       els.btnSubmitNino.disabled = false;
     }
   });

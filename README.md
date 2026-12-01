@@ -31,31 +31,19 @@ Aplicación web Full Stack moderna, rápida, sencilla y adaptable a celulares, t
 
 ---
 
-## 🗄️ Base de Datos (`ninos_navidad`)
+## 📊 Fuente Principal de Almacenamiento: Google Sheets (`REGISTRO_NAVIDAD`)
 
-La aplicación soporta **Supabase (PostgreSQL)** de forma nativa y **SQLite local persistente** al ejecutarse con Node.js.
+El sistema utiliza como fuente principal la hoja de cálculo privada de Google Sheets (`1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q`), pestaña **`REGISTRO_NAVIDAD`**, con las 13 columnas oficiales:
 
-### Conectar con Supabase (Recomendado para producción)
+`ID_REGISTRO` · `FECHA_REGISTRO` · `TIPO_DOCUMENTO` · `NUMERO_DOCUMENTO` · `NOMBRE_COMPLETO` · `FECHA_NACIMIENTO` · `EDAD` · `SEXO` · `MUNICIPIO` · `BARRIO_CORREGIMIENTO_VEREDA` · `NOMBRE_ACUDIENTE` · `TELEFONO` · `OBSERVACIONES`
 
-1. Cree un proyecto en [Supabase](https://supabase.com/).
-2. Abra el **SQL Editor** de Supabase y ejecute el archivo [`supabase/schema.sql`](supabase/schema.sql).
-3. Copie `.env.example` a `.env` y configure sus variables:
+### Opciones de conexión segura en el backend
 
-```bash
-cp .env.example .env
-```
+1. **Google Apps Script Web App** (recomendado para despliegues propios): use el script incluido en [`google-apps-script/Code.gs`](google-apps-script/Code.gs) con `LockService` y secreto protegido en `Propiedades del script` (guía en [`google-apps-script/README.md`](google-apps-script/README.md)).
+2. **Google Sheets API v4 (Cuenta de Servicio):** configure `GOOGLE_SERVICE_ACCOUNT_EMAIL` y `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` en `.env`.
+3. **OAuth conectado (`gsheets` CLI):** conexión automática en entornos con la integración oficial de Google Sheets autenticada.
 
-```env
-PORT=3000
-NODE_ENV=production
-
-ADMIN_USER=su-usuario
-ADMIN_PASSWORD=su-clave-segura
-SESSION_SECRET=una-clave-secreta-larga-y-aleatoria-de-32-caracteres
-
-SUPABASE_URL=https://su-proyecto.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=su-clave-service-role-de-supabase
-```
+> **Seguridad:** La hoja de cálculo debe mantenerse **privada** en Google Drive. Los secretos nunca se exponen en el frontend y únicamente el personal autorizado puede consultar, editar, eliminar o exportar los registros.
 
 ---
 
@@ -64,6 +52,7 @@ SUPABASE_SERVICE_ROLE_KEY=su-clave-service-role-de-supabase
 Requisitos: **Node.js 22 o superior**.
 
 ```bash
+cp .env.example .env
 npm install
 npm start
 ```
