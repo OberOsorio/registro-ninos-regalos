@@ -12,7 +12,6 @@ async function startTestServer() {
   const dbPath = path.join(tmpDir, 'test_ninos.db');
   const { app, repo } = createApp({
     dbOptions: { useGoogleSheets: false, useSupabase: false, sqliteDbPath: dbPath },
-    identityOptions: { identityApi: { url: '' } },
   });
 
   const server = await new Promise((resolve) => {
@@ -38,7 +37,7 @@ function extractCookie(res) {
   return setCookie.split(';')[0];
 }
 
-test('Full-stack API: auth protection, identity lookup endpoint, Ley 1581 consent, CRUD, duplicates & Excel export', async (t) => {
+test('Full-stack API: auth protection, Ley 1581 consent, CRUD, duplicates & Excel export', async (t) => {
   const ctx = await startTestServer();
   t.after(() => ctx.close());
 
@@ -54,28 +53,13 @@ test('Full-stack API: auth protection, identity lookup endpoint, Ley 1581 consen
     const excelRes = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`);
     assert.equal(excelRes.status, 401);
 
-    // Identity lookup requires Ley 1581 consent from public callers
-    const lookupNoConsent = await fetch(`${ctx.baseUrl}/api/identidad/consultar`, {
+    // Automatic identity lookup endpoint must no longer exist
+    const removedLookup = await fetch(`${ctx.baseUrl}/api/identidad/consultar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tipo_documento: 'RC', numero_documento: '1067000111' }),
     });
-    assert.equal(lookupNoConsent.status, 403);
-
-    // With consent, returns honest 503 unavailable when no institutional API is configured
-    const lookupUnavailable = await fetch(`${ctx.baseUrl}/api/identidad/consultar`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tipo_documento: 'RC',
-        numero_documento: '1067000111',
-        autorizacion_datos: true,
-      }),
-    });
-    assert.equal(lookupUnavailable.status, 503);
-    const lookupBody = await lookupUnavailable.json();
-    assert.equal(lookupBody.status, 'unavailable');
-    assert.equal(lookupBody.data, null);
+    assert.equal(removedLookup.status, 404);
 
     // Public registration works without login and does NOT leak stats or record list
     const pubReg = await fetch(`${ctx.baseUrl}/api/ninos`, {
@@ -157,8 +141,7 @@ test('Full-stack API: auth protection, identity lookup endpoint, Ley 1581 consen
   let mateoId = '';
   let camilaId = '';
 
-  await t.test('4. Creates records with document, computes age from birth date, prevents duplicate documents & allows siblings', async () => {
-    // Register Sofía with birth date -> age auto-calculated
+  await t.test('4. Creates records with document, prevents duplicate documents & allows siblings', async () => {
     const r1 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },

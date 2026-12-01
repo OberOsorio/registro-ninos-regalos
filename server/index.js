@@ -2,15 +2,12 @@ const path = require('node:path');
 const express = require('express');
 const config = require('./config');
 const { createRepository } = require('./db');
-const { createIdentityService } = require('./services/identityService');
 const { createAuthRouter } = require('./routes/auth');
 const { createUbicacionesRouter } = require('./routes/ubicaciones');
 const { createNinosRouter } = require('./routes/ninos');
-const { createIdentidadRouter } = require('./routes/identidad');
 
 function createApp(options = {}) {
   const repo = options.repo || createRepository(options.dbOptions);
-  const identityService = options.identityService || createIdentityService(options.identityOptions);
   const app = express();
 
   app.disable('x-powered-by');
@@ -34,14 +31,12 @@ function createApp(options = {}) {
       ok: true,
       database: repo.provider,
       table: repo.tabName || 'ninos_navidad',
-      identityLookupConfigured: identityService.isConfigured(),
     });
   });
 
   // API routes
   app.use('/api/auth', createAuthRouter(repo));
   app.use('/api', createUbicacionesRouter(repo));
-  app.use('/api', createIdentidadRouter(identityService));
   app.use('/api', createNinosRouter(repo));
 
   // Static frontend assets (shared with GitHub Pages `/docs`)

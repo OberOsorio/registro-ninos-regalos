@@ -43,19 +43,19 @@
     return String(value ?? '').replace(/\D+/g, '');
   }
 
-  function calcularEdadDesdeFecha(fechaStr) {
+  function isValidBirthDate(fechaStr) {
     const cleaned = cleanText(fechaStr);
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
-    if (!match) return null;
+    if (!match) return false;
 
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
 
     const d = new Date(Date.UTC(year, month - 1, day));
     if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
-      return null;
+      return false;
     }
 
     const now = new Date();
@@ -63,12 +63,10 @@
     const rm = now.getMonth() + 1;
     const rd = now.getDate();
     if (year > ry || (year === ry && month > rm) || (year === ry && month === rm && day > rd)) {
-      return null;
+      return false;
     }
 
-    let age = ry - year;
-    if (rm < month || (rm === month && rd < day)) age -= 1;
-    return age >= 0 && age <= 120 ? age : null;
+    return year >= ry - 120;
   }
 
   function makeHttpError(message, status = 400, errors = null) {
@@ -275,7 +273,7 @@
     const nombre_nino = cleanText(raw.nombre_nino);
     const fechaNacimientoRaw = cleanText(raw.fecha_nacimiento);
     let fecha_nacimiento = '';
-    let edad = raw.edad === '' || raw.edad === null || raw.edad === undefined ? NaN : Number(raw.edad);
+    const edad = raw.edad === '' || raw.edad === null || raw.edad === undefined ? NaN : Number(raw.edad);
     const sexo = cleanText(raw.sexo);
     const departamento = cleanText(raw.departamento);
     const municipio = cleanText(raw.municipio);
@@ -292,12 +290,10 @@
     if (nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
 
     if (fechaNacimientoRaw) {
-      const calc = calcularEdadDesdeFecha(fechaNacimientoRaw);
-      if (calc === null) {
+      if (!isValidBirthDate(fechaNacimientoRaw)) {
         errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
       } else {
         fecha_nacimiento = fechaNacimientoRaw;
-        edad = calc;
       }
     }
 
@@ -446,7 +442,7 @@
   }
 
   window.NavidadAPI = {
-    calcularEdadDesdeFecha,
+    isValidBirthDate,
 
     async getSession() {
       const mode = await detectMode();
@@ -584,69 +580,6 @@
       const [deleted] = all.splice(idx, 1);
       writeJson(STORAGE_KEYS.barrios, all);
       return { deleted, message: `"${deleted.nombre}" eliminado de la lista configurable.` };
-    },
-
-    /**
-     * Consulta automática de identidad contra el backend autorizado.
-     * Nunca simula resultados ni evade controles si no existe API institucional autorizada.
-     */
-    async consultarIdentidad({ tipo_documento, numero_documento, autorizacion_datos, signal }) {
-      const mode = await detectMode();
-      if (mode === 'static') {
-        return {
-          status: 'unavailable',
-          configured: false,
-          message:
-            'Servicio temporalmente no disponible. La consulta automática con Ventanilla Social / DNP requiere una integración institucional autorizada en servidor; puede ingresar los datos manualmente.',
-          data: null,
-        };
-      }
-
-      try {
-        const res = await fetch('./api/identidad/consultar', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tipo_documento, numero_documento, autorizacion_datos }),
-          signal,
-        });
-
-        let body = null;
-        const ct = res.headers.get('content-type') || '';
-        if (ct.includes('application/json')) {
-          body = await res.json();
-        }
-
-        if (body && body.status) {
-          return {
-            status: body.status,
-            configured: body.configured,
-            message: body.message || body.error || 'No fue posible realizar la consulta.',
-            data: body.data || null,
-          };
-        }
-
-        if (res.status === 404) {
-          return { status: 'not_found', message: 'Documento no encontrado.', data: null };
-        }
-        if (res.status === 503 || res.status === 429) {
-          return {
-            status: 'unavailable',
-            message: 'Servicio temporalmente no disponible.',
-            data: null,
-          };
-        }
-        return { status: 'error', message: 'No fue posible realizar la consulta.', data: null };
-      } catch (err) {
-        if (err && err.name === 'AbortError') {
-          return { status: 'aborted', message: '', data: null };
-        }
-        return {
-          status: 'error',
-          message: 'No fue posible realizar la consulta.',
-          data: null,
-        };
-      }
     },
 
     async createNino(payload) {

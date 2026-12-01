@@ -12,14 +12,11 @@ Aplicación web Full Stack moderna, rápida, sencilla y adaptable a celulares, t
 
 - **Formulario Público de Registro Sencillo y Completo:**
   - Autorización previa e informada del acudiente (**Ley 1581 de 2012** y protección especial de niños, niñas y adolescentes).
-  - Tipo de documento (`RC`, `TI`, `NUIP`, `PPT`, `CE`, `PAS`) y Número de documento (numérico) con **consulta automática con debounce de 400 ms** e indicador de carga.
-  - Nombre completo del niño (texto), Fecha de nacimiento opcional (calcula la edad automáticamente), Edad (`0` a `12` años) y Sexo (`Niño` / `Niña`).
+  - Tipo de documento (`RC`, `TI`, `NUIP`, `PPT`, `CE`, `PAS`) y Número de documento (numérico de escritura manual).
+  - Nombre completo del niño (texto), Fecha de nacimiento (opcional), Edad (`0` a `12` años) y Sexo (`Niño` / `Niña`).
   - Departamento (seleccionado por defecto en `Córdoba`) y Municipio dependiente.
   - Barrio, corregimiento o vereda (campo de texto o lista desplegable configurable).
   - Nombre del padre, madre o acudiente, Número de contacto y Observaciones (opcional).
-- **Consulta Automática de Identidad (Integración Institucional Autorizada):**
-  - El portal **Ventanilla Social del DNP** (`ventanillasocial.dnp.gov.co`, Decreto 1621 de 2026) no dispone de una API pública abierta para consultar nombres o fechas de nacimiento de menores; el intercambio de datos está restringido a entidades autorizadas mediante mecanismos oficiales de interoperabilidad.
-  - El backend ([identityService.js](server/services/identityService.js)) queda listo para conectarse a un servicio institucional autorizado únicamente mediante variables de entorno (`IDENTITY_API_URL`, OAuth2 / Bearer / API Key, timeout, control de tasa y minimización de datos). Si no existe un servicio autorizado configurado, el sistema informa claramente que la consulta automática no está disponible sin simular datos ni evadir controles.
 - **Prevención de Errores y Duplicados:**
   - Validación obligatoria en frontend y backend (no permite registros incompletos ni sin autorización Ley 1581).
   - Detección automática de registros duplicados por documento o por niño + acudiente/teléfono, permitiendo registrar hermanos.

@@ -22,7 +22,6 @@
     autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
-    lookupStatus: document.getElementById('lookup-status'),
     nombreNino: document.getElementById('nombre_nino'),
     fechaNacimiento: document.getElementById('fecha_nacimiento'),
     edad: document.getElementById('edad'),
@@ -42,18 +41,9 @@
     toastContainer: document.getElementById('toast-container'),
   };
 
-  const identityLookup = window.attachIdentityLookup({
-    tipoEl: els.tipoDocumento,
-    numeroEl: els.numeroDocumento,
-    consentEl: els.autorizacionDatos,
-    statusEl: els.lookupStatus,
-    nombreEl: els.nombreNino,
-    fechaEl: els.fechaNacimiento,
-    edadEl: els.edad,
-    sexoEl: els.sexo,
-    maxAge: MAX_EDAD,
-    requireConsent: true,
-  });
+  if (els.fechaNacimiento) {
+    els.fechaNacimiento.max = new Date().toISOString().slice(0, 10);
+  }
 
   function showToast(message, type = 'success') {
     while (els.toastContainer.children.length >= 2) {
@@ -279,16 +269,11 @@
 
   function collectAndValidate() {
     const fechaNacimiento = els.fechaNacimiento.value.trim();
-    let edadVal = els.edad.value === '' ? '' : Number(els.edad.value);
+    const edadVal = els.edad.value === '' ? '' : Number(els.edad.value);
 
     const errors = {};
-    if (fechaNacimiento) {
-      const calc = api.calcularEdadDesdeFecha(fechaNacimiento);
-      if (calc === null) {
-        errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
-      } else {
-        edadVal = calc;
-      }
+    if (fechaNacimiento && !api.isValidBirthDate(fechaNacimiento)) {
+      errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
     }
 
     const payload = {
@@ -342,7 +327,6 @@
 
   function resetForm() {
     clearErrors();
-    identityLookup.reset();
     els.ninoForm.reset();
     if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
       els.departamento.value = DEFAULT_DEPARTAMENTO;
@@ -378,6 +362,11 @@
 
   els.btnToggleBarrioMode.addEventListener('click', () => {
     setBarrioMode(!state.useBarrioDropdown, getBarrioValue());
+  });
+
+  els.numeroDocumento.addEventListener('input', () => {
+    const clean = els.numeroDocumento.value.replace(/\D+/g, '');
+    if (els.numeroDocumento.value !== clean) els.numeroDocumento.value = clean;
   });
 
   els.telefono.addEventListener('input', () => {

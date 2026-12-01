@@ -54,29 +54,17 @@ function maskDocumentNumber(value) {
 }
 
 /**
- * Maps external provider sex/gender values into the app's Niño / Niña values.
+ * Validates YYYY-MM-DD calendar date and ensures it is not in the future.
  */
-function normalizarSexoExterno(value) {
-  const norm = normalizeText(value);
-  if (!norm) return '';
-  if (['m', 'masculino', 'hombre', 'nino', 'male', '1'].includes(norm)) return 'Niño';
-  if (['f', 'femenino', 'mujer', 'nina', 'female', '2'].includes(norm)) return 'Niña';
-  return '';
-}
-
-/**
- * Validates YYYY-MM-DD calendar date and computes exact current age in full years.
- * Returns null if the date is invalid or in the future.
- */
-function calcularEdadDesdeFecha(fechaStr, referenceDate = new Date()) {
+function isValidBirthDate(fechaStr, referenceDate = new Date()) {
   const cleaned = cleanText(fechaStr);
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
-  if (!match) return null;
+  if (!match) return false;
 
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
 
   const candidate = new Date(Date.UTC(year, month - 1, day));
   if (
@@ -84,7 +72,7 @@ function calcularEdadDesdeFecha(fechaStr, referenceDate = new Date()) {
     candidate.getUTCMonth() !== month - 1 ||
     candidate.getUTCDate() !== day
   ) {
-    return null;
+    return false;
   }
 
   const refYear = referenceDate.getFullYear();
@@ -96,41 +84,10 @@ function calcularEdadDesdeFecha(fechaStr, referenceDate = new Date()) {
     (year === refYear && month > refMonth) ||
     (year === refYear && month === refMonth && day > refDay)
   ) {
-    return null;
+    return false;
   }
 
-  let age = refYear - year;
-  if (refMonth < month || (refMonth === month && refDay < day)) {
-    age -= 1;
-  }
-
-  if (age < 0 || age > 120) return null;
-  return age;
-}
-
-/**
- * Validates document type and number before querying any authorized identity service.
- */
-function validateDocumentoQuery(raw = {}) {
-  const tipo_documento = cleanText(raw.tipo_documento).toUpperCase();
-  const numero_documento = cleanDigits(raw.numero_documento);
-  const errors = {};
-
-  if (!TIPOS_DOCUMENTO_VALIDOS.has(tipo_documento)) {
-    errors.tipo_documento = 'Seleccione un tipo de documento válido.';
-  }
-  if (!/^[0-9]{5,15}$/.test(numero_documento)) {
-    errors.numero_documento = 'Ingrese un número de documento numérico válido (entre 5 y 15 dígitos).';
-  }
-
-  if (Object.keys(errors).length > 0) {
-    return { valid: false, errors };
-  }
-
-  return {
-    valid: true,
-    data: { tipo_documento, numero_documento },
-  };
+  return year >= refYear - 120;
 }
 
 /**
@@ -185,15 +142,13 @@ function validateNinoInput(raw = {}) {
   }
 
   let fecha_nacimiento = '';
-  let edad = edadRaw === '' || edadRaw === null || edadRaw === undefined ? NaN : Number(edadRaw);
+  const edad = edadRaw === '' || edadRaw === null || edadRaw === undefined ? NaN : Number(edadRaw);
 
   if (fechaNacimientoRaw) {
-    const edadCalculada = calcularEdadDesdeFecha(fechaNacimientoRaw);
-    if (edadCalculada === null) {
+    if (!isValidBirthDate(fechaNacimientoRaw)) {
       errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
     } else {
       fecha_nacimiento = fechaNacimientoRaw;
-      edad = edadCalculada;
     }
   }
 
@@ -307,9 +262,7 @@ module.exports = {
   cleanDigits,
   cleanPhone,
   maskDocumentNumber,
-  normalizarSexoExterno,
-  calcularEdadDesdeFecha,
-  validateDocumentoQuery,
+  isValidBirthDate,
   buildDuplicateKeys,
   validateNinoInput,
   validateBarrioInput,

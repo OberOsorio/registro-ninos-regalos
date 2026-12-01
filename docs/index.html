@@ -96,7 +96,7 @@
         <!-- Alertas de validación o duplicado -->
         <div id="form-alert" class="inline-alert hidden" role="alert"></div>
 
-        <form id="nino-form" class="registro-form" novalidate>
+        <form id="nino-form" class="registro-form" autocomplete="off" novalidate>
           <!-- Autorización previa de tratamiento de datos (Ley 1581 de 2012) -->
           <div id="consent-box" class="consent-box">
             <label class="consent-checkbox-label" for="autorizacion_datos">
@@ -104,7 +104,7 @@
               <span>
                 <strong>Autorización de tratamiento de datos personales (Ley 1581 de 2012) <span class="required-mark">*</span></strong>
                 <span class="consent-legal-note">
-                  Como padre, madre o acudiente del menor, autorizo de manera previa, expresa e informada el tratamiento y verificación de sus datos personales bajo las reglas especiales de protección de niños, niñas y adolescentes (Art. 7, Ley 1581 de 2012 y Decreto 1377 de 2013), únicamente para organizar la entrega de regalos navideños.
+                  Como padre, madre o acudiente del menor, autorizo de manera previa, expresa e informada el tratamiento de sus datos personales bajo las reglas especiales de protección de niños, niñas y adolescentes (Art. 7, Ley 1581 de 2012 y Decreto 1377 de 2013), únicamente para organizar la entrega de regalos navideños.
                 </span>
               </span>
             </label>
@@ -129,7 +129,7 @@
               <span class="field-error" id="err-tipo_documento"></span>
             </div>
 
-            <!-- Número de documento (consulta automática con debounce de 400 ms) -->
+            <!-- Número de documento -->
             <div class="form-group">
               <label for="numero_documento" class="form-label">
                 Número de documento <span class="required-mark">*</span>
@@ -149,9 +149,6 @@
               <span class="field-error" id="err-numero_documento"></span>
             </div>
 
-            <!-- Estado visual de consulta automática de identidad -->
-            <div id="lookup-status" class="lookup-status form-group-span-2 hidden" role="status" aria-live="polite"></div>
-
             <!-- Nombre completo del niño -->
             <div class="form-group form-group-span-2">
               <label for="nombre_nino" class="form-label">
@@ -170,7 +167,7 @@
               <span class="field-error" id="err-nombre_nino"></span>
             </div>
 
-            <!-- Fecha de nacimiento (opcional; calcula la edad automáticamente) -->
+            <!-- Fecha de nacimiento (opcional) -->
             <div class="form-group">
               <label for="fecha_nacimiento" class="form-label">
                 Fecha de nacimiento <span class="optional-tag">(opcional)</span>
@@ -356,7 +353,6 @@
 
   <script src="./js/snow.js"></script>
   <script src="./js/api.js"></script>
-  <script src="./js/identityLookup.js"></script>
   <script src="./js/registro.js"></script>
 </body>
 </html>

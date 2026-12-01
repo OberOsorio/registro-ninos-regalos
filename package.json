@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test tests/api.test.js tests/identity.test.js tests/googleSheets.test.js"
+    "test": "node --test tests/api.test.js tests/googleSheets.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.4",
