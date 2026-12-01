@@ -24,9 +24,12 @@
 
   // Prioridad:
   // 1) Backend Node.js explícito (API_BASE_URL)
-  // 2) Modo directo con Google Apps Script (APPS_SCRIPT_URL) cuando no hay API_BASE_URL
-  // 3) Mismo origen Node.js (cuando corre desde Express)
-  const useAppsScriptDirect = !configuredApiBase && Boolean(configuredAppsScriptUrl);
+  // 2) Modo directo con Google Apps Script (APPS_SCRIPT_URL) en GitHub Pages / hosting estático
+  // 3) Mismo origen Node.js (cuando corre directamente desde Express)
+  const useAppsScriptDirect =
+    !configuredApiBase &&
+    Boolean(configuredAppsScriptUrl) &&
+    (isStaticHost || cfg.FORCE_APPS_SCRIPT === true);
   const isUnconfiguredStaticHost = !configuredApiBase && !configuredAppsScriptUrl && isStaticHost;
 
   let ubicacionesCache = null;

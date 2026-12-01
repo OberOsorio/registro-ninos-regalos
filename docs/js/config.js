@@ -15,6 +15,6 @@
  * - NUNCA coloque contraseñas, tokens privados ni secretos aquí.
  */
 window.NAVIDAD_CONFIG = Object.freeze({
-  APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby4_hUxTWTT9zXSydJOsAp7f346h0CQVXkY8FAB6jt0OZ9Iw7CIfQJvmR_LUuYb0xlfDg/exec',
   API_BASE_URL: '',
 });
