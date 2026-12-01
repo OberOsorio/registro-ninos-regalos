@@ -284,6 +284,68 @@
     }
   }
 
+  function calculateAgeFromBirthDate(fechaStr) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(fechaStr || '').trim());
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    const today = new Date();
+    let age = today.getFullYear() - year;
+    const monthDiff = today.getMonth() + 1 - month;
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < day)) {
+      age -= 1;
+    }
+    return age;
+  }
+
+  function syncAgeFromBirthDate() {
+    if (!els.fechaNacimiento || !els.edad) return;
+    const val = els.fechaNacimiento.value.trim();
+    const errFecha = document.getElementById('err-fecha_nacimiento');
+    const errEdad = document.getElementById('err-edad');
+
+    if (errFecha) errFecha.textContent = '';
+    els.fechaNacimiento.classList.remove('is-invalid');
+
+    if (!val) return;
+
+    const age = calculateAgeFromBirthDate(val);
+    if (age === null || age < 0) {
+      els.edad.value = '';
+      if (errFecha) errFecha.textContent = 'Ingrese una fecha de nacimiento válida (no futura).';
+      els.fechaNacimiento.classList.add('is-invalid');
+      return;
+    }
+
+    if (age > MAX_EDAD) {
+      els.edad.value = '';
+      if (errFecha) {
+        errFecha.textContent = `La fecha ingresada corresponde a ${age} años. Solo se permiten niños de 0 a ${MAX_EDAD} años.`;
+      }
+      els.fechaNacimiento.classList.add('is-invalid');
+      return;
+    }
+
+    els.edad.value = String(age);
+    els.edad.classList.remove('is-invalid');
+    if (errEdad) errEdad.textContent = '';
+  }
+
+  if (els.fechaNacimiento) {
+    els.fechaNacimiento.addEventListener('change', syncAgeFromBirthDate);
+    els.fechaNacimiento.addEventListener('input', syncAgeFromBirthDate);
+  }
+
   function populateDepartamentos() {
     els.departamento.value = DEFAULT_DEPARTAMENTO;
     populateMunicipios(DEFAULT_DEPARTAMENTO);
