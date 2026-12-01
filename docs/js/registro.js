@@ -152,6 +152,9 @@
   if (els.fechaNacimiento) {
     els.fechaNacimiento.addEventListener('change', syncAgeFromBirthDate);
     els.fechaNacimiento.addEventListener('input', syncAgeFromBirthDate);
+    if (window.BirthDatePicker) {
+      window.BirthDatePicker.attach(els.fechaNacimiento, { maxAge: MAX_EDAD });
+    }
   }
 
   function populateDepartamentos() {

@@ -360,6 +360,9 @@
   if (els.fechaNacimiento) {
     els.fechaNacimiento.addEventListener('change', syncAgeFromBirthDate);
     els.fechaNacimiento.addEventListener('input', syncAgeFromBirthDate);
+    if (window.BirthDatePicker) {
+      window.BirthDatePicker.attach(els.fechaNacimiento, { maxAge: MAX_EDAD });
+    }
   }
 
   function populateDepartamentos() {
@@ -750,6 +753,9 @@
     els.numeroDocumento.value = record.numero_documento || '';
     els.nombreNino.value = record.nombre_nino;
     els.fechaNacimiento.value = record.fecha_nacimiento || '';
+    if (window.BirthDatePicker) {
+      window.BirthDatePicker.sync(els.fechaNacimiento);
+    }
     if (record.fecha_nacimiento) {
       syncAgeFromBirthDate();
       if (getEdadValue() === '') setEdadDisplay(record.edad);
