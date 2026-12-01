@@ -1261,11 +1261,13 @@
   // ==========================================================================
   // Eventos
   // ==========================================================================
-  els.btnToggleSnow.addEventListener('click', () => {
-    if (!window.SnowController) return;
-    const isRunning = window.SnowController.toggle();
-    els.btnToggleSnow.setAttribute('aria-pressed', String(isRunning));
-  });
+  if (els.btnToggleSnow) {
+    els.btnToggleSnow.addEventListener('click', () => {
+      if (!window.SnowController) return;
+      const isRunning = window.SnowController.toggle();
+      els.btnToggleSnow.setAttribute('aria-pressed', String(isRunning));
+    });
+  }
 
   els.btnTogglePrivacy.addEventListener('click', () => {
     state.privacyMode = !state.privacyMode;

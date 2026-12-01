@@ -318,11 +318,13 @@
   }
 
   // Eventos
-  els.btnToggleSnow.addEventListener('click', () => {
-    if (!window.SnowController) return;
-    const on = window.SnowController.toggle();
-    els.btnToggleSnow.setAttribute('aria-pressed', String(on));
-  });
+  if (els.btnToggleSnow) {
+    els.btnToggleSnow.addEventListener('click', () => {
+      if (!window.SnowController) return;
+      const on = window.SnowController.toggle();
+      els.btnToggleSnow.setAttribute('aria-pressed', String(on));
+    });
+  }
 
   els.municipio.addEventListener('change', () => {
     refreshBarrios();
