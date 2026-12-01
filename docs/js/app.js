@@ -675,25 +675,13 @@
     const de6a12 = Number(s.de6a12) || 0;
     const pendientes = Number(s.pendientes) || 0;
     const entregados = Number(s.entregados) || 0;
-    const pct0a5 = total > 0 ? Math.round((de0a5 / total) * 100) : 0;
-    const pct6a12 = total > 0 ? Math.round((de6a12 / total) * 100) : 0;
     const pctEntregados = total > 0 ? Math.round((entregados / total) * 100) : 0;
-    const pctPendientes = total > 0 ? 100 - pctEntregados : 0;
 
     els.statTotal.textContent = String(total);
-    els.statTotalMeta.textContent = total === 1 ? '1 niño en Google Sheets' : 'Listos para Navidad';
-
     els.stat0a5.textContent = String(de0a5);
-    els.stat0a5Meta.textContent = `Primera infancia · ${pct0a5}%`;
-
     els.stat6a12.textContent = String(de6a12);
-    els.stat6a12Meta.textContent = `Infancia escolar · ${pct6a12}%`;
-
     els.statPendientes.textContent = String(pendientes);
-    els.statPendientesMeta.textContent = `${pctPendientes}% por entregar`;
-
     els.statEntregados.textContent = String(entregados);
-    els.statEntregadosMeta.textContent = `${pctEntregados}% completado`;
 
     // Barra de avance de entrega
     els.progressPercentage.textContent = `${pctEntregados}%`;
