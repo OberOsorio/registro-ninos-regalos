@@ -202,7 +202,8 @@
         cnt.textContent = String(tab.count);
 
         btn.append(lbl, cnt);
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           activeTab = tab.id;
           highlightedIndex = -1;
           renderTabs();
@@ -475,10 +476,15 @@
       }
     });
 
+    panel.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
     document.addEventListener('click', (e) => {
-      if (isOpen && !container.contains(e.target)) {
-        close();
-      }
+      if (!isOpen) return;
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      if (path.includes(container) || container.contains(e.target)) return;
+      close();
     });
 
     return {
