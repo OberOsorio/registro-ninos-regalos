@@ -461,15 +461,29 @@
       if (!res || res.ok !== true) {
         throw new Error('No se recibió confirmación del guardado en Google Sheets.');
       }
+      const registeredChildName = payload.nombre_nino;
       resetForm();
-      if (window.SnowController && typeof window.SnowController.celebrate === 'function') {
-        window.SnowController.celebrate();
+
+      if (
+        window.ChristmasCelebration &&
+        typeof window.ChristmasCelebration.open === 'function'
+      ) {
+        window.ChristmasCelebration.open(registeredChildName, {
+          onRegisterAnother: () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            els.tipoDocumento.focus();
+          },
+        });
+      } else {
+        if (window.SnowController && typeof window.SnowController.celebrate === 'function') {
+          window.SnowController.celebrate();
+        }
+        els.successBannerMsg.textContent =
+          res.message || 'El niño fue registrado correctamente para recibir su regalo navideño.';
+        els.successBanner.classList.remove('hidden');
+        els.successBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(res.message || '¡Niño registrado correctamente!', 'success');
       }
-      els.successBannerMsg.textContent =
-        res.message || 'El niño fue registrado correctamente para recibir su regalo navideño.';
-      els.successBanner.classList.remove('hidden');
-      els.successBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast(res.message || '¡Niño registrado correctamente!', 'success');
     } catch (err) {
       if (err.errors) showErrors(err.errors);
       const msg =

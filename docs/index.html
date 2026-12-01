@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261201d" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261201h" />
+  <link rel="stylesheet" href="./css/celebration.css?v=20261201h" />
 </head>
 <body>
   <!-- Animaciones navideñas a pantalla completa (aura festiva, guirnalda de luces y nieve/estrellas) -->
@@ -328,9 +329,219 @@
   <!-- Contenedor de notificaciones (Toasts) -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="./js/snow.js?v=20261201g"></script>
-  <script src="./js/config.js?v=20261201g"></script>
-  <script src="./js/api.js?v=20261201g"></script>
-  <script src="./js/registro.js?v=20261201g"></script>
+  <!-- EXPERIENCIA DE CELEBRACIÓN NAVIDEÑA — PANTALLA COMPLETA (100vw × 100dvh) -->
+  <section
+    id="celebration-stage"
+    class="celebration-stage hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="celebration-kicker-heading"
+  >
+    <!-- Iluminación dorada y bokeh ambiental -->
+    <div class="celebration-glow" aria-hidden="true"></div>
+    <div id="celebration-bokeh" class="celebration-bokeh" aria-hidden="true"></div>
+
+    <!-- Guirnalda superior de luces navideñas intermitentes -->
+    <div id="celebration-garland" class="celebration-garland" aria-hidden="true"></div>
+
+    <!-- Control flotante para activar o silenciar la música navideña instrumental -->
+    <button
+      type="button"
+      id="btn-celebration-sound"
+      class="celebration-sound-btn"
+      aria-pressed="false"
+      title="Activar o silenciar música navideña"
+    >
+      <svg id="celebration-sound-icon-on" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+      </svg>
+      <svg id="celebration-sound-icon-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <line x1="23" y1="9" x2="17" y2="15" />
+        <line x1="17" y1="9" x2="23" y2="15" />
+      </svg>
+      <span id="celebration-sound-label">Activar sonido</span>
+    </button>
+
+    <!-- Globos festivos flotantes -->
+    <div id="celebration-balloons" class="celebration-balloons" aria-hidden="true"></div>
+
+    <!-- Escenario ilustrado: Árbol de Navidad iluminado y Regalos 3D animados -->
+    <div class="celebration-scenery" aria-hidden="true">
+      <div class="celebration-floor-glow"></div>
+
+      <!-- Árbol de Navidad Iluminado -->
+      <div class="celebration-tree-wrap">
+        <svg class="celebration-tree-svg" viewBox="0 0 240 310" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="ctPine1" x1="120" y1="36" x2="120" y2="275" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#22c55e" />
+              <stop offset="48%" stop-color="#15803d" />
+              <stop offset="100%" stop-color="#0b3a20" />
+            </linearGradient>
+            <linearGradient id="ctPine2" x1="120" y1="70" x2="120" y2="280" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#16a34a" />
+              <stop offset="100%" stop-color="#082e19" />
+            </linearGradient>
+            <radialGradient id="ctStarGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.95" />
+              <stop offset="45%" stop-color="#facc15" stop-opacity="0.45" />
+              <stop offset="100%" stop-color="#facc15" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="ctTrunk" x1="104" y1="258" x2="136" y2="302" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#92400e" />
+              <stop offset="100%" stop-color="#451a03" />
+            </linearGradient>
+          </defs>
+
+          <!-- Resplandor de la estrella superior -->
+          <circle cx="120" cy="28" r="28" fill="url(#ctStarGlow)" />
+
+          <!-- Tronco -->
+          <rect x="103" y="256" width="34" height="44" rx="6" fill="url(#ctTrunk)" />
+
+          <!-- Niveles del árbol -->
+          <path d="M120 144 L26 266 Q120 278 214 266 Z" fill="url(#ctPine2)" />
+          <path d="M120 96 L44 212 Q120 225 196 212 Z" fill="url(#ctPine1)" />
+          <path d="M120 52 L66 152 Q120 164 174 152 Z" fill="url(#ctPine1)" />
+          <path d="M120 30 L86 98 Q120 107 154 98 Z" fill="#22c55e" />
+
+          <!-- Guirnaldas doradas sobre el árbol -->
+          <path d="M90 92 Q120 112 152 94" stroke="#fde047" stroke-width="2.4" stroke-linecap="round" opacity="0.82" fill="none" />
+          <path d="M70 146 Q120 172 170 146" stroke="#fde047" stroke-width="2.8" stroke-linecap="round" opacity="0.84" fill="none" />
+          <path d="M48 206 Q120 236 192 206" stroke="#fde047" stroke-width="3" stroke-linecap="round" opacity="0.86" fill="none" />
+
+          <!-- Estrella dorada superior -->
+          <path class="tree-star-top" d="M120 8 L125.4 20.6 L139 21.8 L128.6 30.8 L131.8 44 L120 36.8 L108.2 44 L111.4 30.8 L101 21.8 L114.6 20.6 Z" fill="#fef08a" stroke="#eab308" stroke-width="1.4" />
+
+          <!-- Esferas navideñas -->
+          <circle cx="105" cy="116" r="6" fill="#ef4444" />
+          <circle cx="138" cy="124" r="5.5" fill="#facc15" />
+          <circle cx="88" cy="176" r="6.5" fill="#facc15" />
+          <circle cx="122" cy="178" r="7" fill="#dc2626" />
+          <circle cx="155" cy="174" r="6" fill="#38bdf8" />
+          <circle cx="72" cy="238" r="7" fill="#dc2626" />
+          <circle cx="106" cy="236" r="6.5" fill="#fde047" />
+          <circle cx="140" cy="242" r="7" fill="#ef4444" />
+          <circle cx="172" cy="236" r="6.5" fill="#facc15" />
+
+          <!-- Luces intermitentes del árbol -->
+          <circle class="tree-light-dot" style="--tdur:1.9s;--tdelay:0.1s" cx="118" cy="74" r="3.4" fill="#fef08a" />
+          <circle class="tree-light-dot" style="--tdur:2.3s;--tdelay:0.5s" cx="132" cy="96" r="3.2" fill="#fca5a5" />
+          <circle class="tree-light-dot" style="--tdur:2.1s;--tdelay:0.9s" cx="96" cy="144" r="3.5" fill="#fef08a" />
+          <circle class="tree-light-dot" style="--tdur:2.5s;--tdelay:0.3s" cx="144" cy="150" r="3.4" fill="#86efac" />
+          <circle class="tree-light-dot" style="--tdur:2.0s;--tdelay:0.7s" cx="78" cy="204" r="3.6" fill="#fef08a" />
+          <circle class="tree-light-dot" style="--tdur:2.4s;--tdelay:1.1s" cx="122" cy="212" r="3.8" fill="#fca5a5" />
+          <circle class="tree-light-dot" style="--tdur:1.8s;--tdelay:0.4s" cx="164" cy="206" r="3.5" fill="#7dd3fc" />
+          <circle class="tree-light-dot" style="--tdur:2.2s;--tdelay:0.8s" cx="92" cy="256" r="3.6" fill="#fef08a" />
+          <circle class="tree-light-dot" style="--tdur:2.6s;--tdelay:1.3s" cx="152" cy="258" r="3.6" fill="#86efac" />
+        </svg>
+      </div>
+
+      <!-- Regalos 3D Izquierda -->
+      <div class="celebration-gifts celebration-gifts-left">
+        <svg class="celeb-gift celeb-gift-lg" style="--gdur:3.4s;--gdelay:0.2s" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="gRedF" x1="14" y1="42" x2="96" y2="104" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ef4444" />
+              <stop offset="100%" stop-color="#991b1b" />
+            </linearGradient>
+            <linearGradient id="gGoldR" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fef08a" />
+              <stop offset="100%" stop-color="#ca8a04" />
+            </linearGradient>
+          </defs>
+          <rect x="14" y="42" width="82" height="60" rx="8" fill="url(#gRedF)" />
+          <rect x="8" y="28" width="94" height="19" rx="6" fill="#dc2626" />
+          <rect x="8" y="44" width="94" height="4" fill="rgba(0,0,0,0.22)" />
+          <rect x="47" y="28" width="16" height="74" fill="url(#gGoldR)" />
+          <rect x="14" y="64" width="82" height="13" fill="url(#gGoldR)" opacity="0.95" />
+          <path d="M55 29 C38 8, 22 18, 34 29 Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.5" />
+          <path d="M55 29 C72 8, 88 18, 76 29 Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.5" />
+          <circle cx="55" cy="28" r="6" fill="#fef08a" />
+        </svg>
+
+        <svg class="celeb-gift celeb-gift-sm" style="--gdur:2.9s;--gdelay:0.7s" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="16" y="44" width="78" height="58" rx="8" fill="#eab308" />
+          <rect x="10" y="30" width="90" height="18" rx="6" fill="#facc15" />
+          <rect x="48" y="30" width="14" height="72" fill="#b91c1c" />
+          <rect x="16" y="66" width="78" height="12" fill="#dc2626" />
+          <path d="M55 31 C40 12, 24 20, 36 31 Z" fill="#dc2626" />
+          <path d="M55 31 C70 12, 86 20, 74 31 Z" fill="#ef4444" />
+          <circle cx="55" cy="30" r="5.5" fill="#fca5a5" />
+        </svg>
+      </div>
+
+      <!-- Regalos 3D Derecha -->
+      <div class="celebration-gifts celebration-gifts-right">
+        <svg class="celeb-gift celeb-gift-md" style="--gdur:3.1s;--gdelay:0.45s" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="14" y="42" width="82" height="60" rx="8" fill="#15803d" />
+          <rect x="8" y="28" width="94" height="18" rx="6" fill="#16a34a" />
+          <rect x="47" y="28" width="16" height="74" fill="#facc15" />
+          <rect x="14" y="64" width="82" height="12" fill="#fde047" />
+          <path d="M55 29 C38 8, 22 18, 34 29 Z" fill="#fde047" />
+          <path d="M55 29 C72 8, 88 18, 76 29 Z" fill="#facc15" />
+          <circle cx="55" cy="28" r="6" fill="#fef9c3" />
+        </svg>
+
+        <svg class="celeb-gift celeb-gift-lg" style="--gdur:3.6s;--gdelay:0.9s" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="14" y="40" width="82" height="62" rx="8" fill="#b91c1c" />
+          <rect x="8" y="26" width="94" height="19" rx="6" fill="#ef4444" />
+          <rect x="47" y="26" width="16" height="76" fill="#fef08a" />
+          <rect x="14" y="64" width="82" height="13" fill="#facc15" />
+          <path d="M55 27 C38 6, 22 16, 34 27 Z" fill="#fef08a" />
+          <path d="M55 27 C72 6, 88 16, 76 27 Z" fill="#facc15" />
+          <circle cx="55" cy="26" r="6" fill="#ffffff" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- Canvas HD de confeti, estrellas doradas, partículas luminosas y nieve -->
+    <canvas id="celebration-canvas" class="celebration-canvas" aria-hidden="true"></canvas>
+
+    <!-- Mensaje Personalizado Protagonista (Centro de Pantalla) -->
+    <div class="celebration-center">
+      <div class="celebration-ornament celeb-reveal" style="--rdelay: 0s" aria-hidden="true">
+        <span class="celebration-ornament-line"></span>
+        <svg class="celebration-ornament-star" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2l2.4 6.6L21 9.2l-5.2 4.3 1.7 6.5L12 16.4 6.5 20l1.7-6.5L3 9.2l6.6-.6L12 2z" />
+        </svg>
+        <span class="celebration-ornament-line"></span>
+      </div>
+
+      <p id="celebration-kicker-heading" class="celebration-kicker celeb-reveal" style="--rdelay: 0.08s">
+        ¡FELICITACIONES! 🎉
+      </p>
+
+      <h2 class="celebration-headline celeb-reveal" style="--rdelay: 0.2s">
+        ¡QUÉ ALEGRÍA, <span id="celebration-child-name" class="celebration-child-name"></span>!
+      </h2>
+
+      <div class="celebration-copy celeb-reveal" style="--rdelay: 0.34s">
+        <p class="celebration-line celebration-line-lead">Tu inscripción se realizó exitosamente.</p>
+        <p class="celebration-line">Ya haces parte de nuestra gran celebración navideña.</p>
+        <p class="celebration-line">Prepárate para vivir un momento lleno de felicidad, sorpresas y regalos.</p>
+      </div>
+
+      <div class="celebration-highlight celeb-reveal" style="--rdelay: 0.48s">
+        🎁 ¡LA MAGIA DE REGALAR SONRISAS COMIENZA AQUÍ! 🎄
+      </div>
+    </div>
+
+    <!-- Botón de Acción Inferior -->
+    <div class="celebration-footer celeb-reveal" style="--rdelay: 0.62s">
+      <button type="button" id="btn-celebration-another" class="celebration-cta-btn">
+        <span>🎁 REGISTRAR OTRO NIÑO</span>
+      </button>
+    </div>
+  </section>
+
+  <script src="./js/snow.js?v=20261201h"></script>
+  <script src="./js/celebration.js?v=20261201h"></script>
+  <script src="./js/config.js?v=20261201h"></script>
+  <script src="./js/api.js?v=20261201h"></script>
+  <script src="./js/registro.js?v=20261201h"></script>
 </body>
 </html>
