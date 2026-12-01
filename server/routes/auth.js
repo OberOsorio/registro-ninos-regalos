@@ -1,5 +1,4 @@
 const express = require('express');
-const config = require('../config');
 const {
   verifyCredentials,
   getSessionFromRequest,
@@ -20,7 +19,6 @@ function createAuthRouter(repo) {
       return res.json({
         authenticated: false,
         provider: repo.provider,
-        usingDefaultCredentials: config.usingDefaultCredentials,
       });
     }
     return res.json({
@@ -28,7 +26,6 @@ function createAuthRouter(repo) {
       user: session.user,
       role: session.role,
       provider: repo.provider,
-      usingDefaultCredentials: config.usingDefaultCredentials,
     });
   });
 
@@ -60,18 +57,19 @@ function createAuthRouter(repo) {
     }
 
     clearFailedLogins(ip);
-    const session = setSessionCookie(res, String(usuario).trim());
+    const { payload, token } = setSessionCookie(res, String(usuario).trim(), req);
     return res.json({
       authenticated: true,
-      user: session.user,
-      role: session.role,
+      user: payload.user,
+      role: payload.role,
       provider: repo.provider,
+      sessionToken: token,
       message: '¡Bienvenido al Registro Navideño de Niños!',
     });
   });
 
   router.post('/logout', (req, res) => {
-    clearSessionCookie(res);
+    clearSessionCookie(res, req);
     return res.json({ authenticated: false, message: 'Sesión cerrada correctamente.' });
   });
 

@@ -12,12 +12,15 @@
 
   const els = {
     btnToggleSnow: document.getElementById('btn-toggle-snow'),
+    serviceStatusAlert: document.getElementById('service-status-alert'),
     successBanner: document.getElementById('success-banner'),
     successBannerMsg: document.getElementById('success-banner-msg'),
     btnDismissSuccess: document.getElementById('btn-dismiss-success'),
     formAlert: document.getElementById('form-alert'),
     ninoForm: document.getElementById('nino-form'),
 
+    consentRow: document.getElementById('consent-row'),
+    autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
     nombreNino: document.getElementById('nombre_nino'),
@@ -62,7 +65,7 @@
       toast.style.transform = 'translateY(8px)';
       toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
       setTimeout(() => toast.remove(), 260);
-    }, 3800);
+    }, 4200);
   }
 
   function populateAges() {
@@ -94,31 +97,29 @@
     const entry = state.ubicaciones.find((u) => u.departamento === departamento);
     if (!entry) {
       els.municipio.disabled = true;
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'Primero seleccione un departamento...';
-      els.municipio.appendChild(opt);
+      const ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = 'Primero seleccione un departamento...';
+      els.municipio.appendChild(ph);
       return;
     }
 
     els.municipio.disabled = false;
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = 'Seleccione un municipio...';
-    els.municipio.appendChild(opt);
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = 'Seleccione un municipio...';
+    els.municipio.appendChild(ph);
 
     for (const muni of entry.municipios) {
-      const o = document.createElement('option');
-      o.value = muni;
-      o.textContent = muni;
-      els.municipio.appendChild(o);
+      const opt = document.createElement('option');
+      opt.value = muni;
+      opt.textContent = muni;
+      els.municipio.appendChild(opt);
     }
   }
 
   function getBarrioValue() {
-    return state.useBarrioDropdown
-      ? els.barrioSelect.value.trim()
-      : els.barrioInput.value.trim();
+    return state.useBarrioDropdown ? els.barrioSelect.value.trim() : els.barrioInput.value.trim();
   }
 
   function setBarrioMode(useDropdown, valueToSet = '') {
@@ -141,7 +142,8 @@
       els.barrioSelect.required = true;
       els.barrioLabel.setAttribute('for', 'barrio_vereda_select');
 
-      els.barrioSelect.innerHTML = '<option value="">Seleccione barrio, corregimiento o vereda...</option>';
+      els.barrioSelect.innerHTML =
+        '<option value="">Seleccione barrio, corregimiento o vereda...</option>';
       for (const b of state.barriosConfig) {
         const opt = document.createElement('option');
         opt.value = b.nombre;
@@ -208,12 +210,14 @@
       'nombre_acudiente',
       'telefono',
       'observaciones',
+      'autorizacion_datos',
     ].forEach((id) => {
       const el = document.getElementById(`err-${id}`);
       if (el) el.textContent = '';
     });
 
     [
+      els.consentRow,
       els.tipoDocumento,
       els.numeroDocumento,
       els.nombreNino,
@@ -247,6 +251,7 @@
       nombre_acudiente: els.nombreAcudiente,
       telefono: els.telefono,
       observaciones: els.observaciones,
+      autorizacion_datos: els.consentRow,
     };
 
     let firstInvalid = null;
@@ -256,7 +261,9 @@
       const inputEl = map[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = inputEl;
+        if (!firstInvalid) {
+          firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
+        }
       }
     });
     if (firstInvalid) firstInvalid.focus();
@@ -284,6 +291,7 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
+      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
     if (!payload.tipo_documento) {
@@ -301,16 +309,23 @@
     ) {
       errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
     }
-    if (!['Niño', 'Niña'].includes(payload.sexo))
+    if (!['Niño', 'Niña'].includes(payload.sexo)) {
       errors.sexo = 'Seleccione si es Niño o Niña.';
+    }
     if (!payload.departamento) errors.departamento = 'Seleccione el departamento.';
     if (!payload.municipio) errors.municipio = 'Seleccione el municipio.';
-    if (!payload.barrio_vereda || payload.barrio_vereda === '__OTRO__' || payload.barrio_vereda.length < 2)
+    if (!payload.barrio_vereda || payload.barrio_vereda === '__OTRO__' || payload.barrio_vereda.length < 2) {
       errors.barrio_vereda = 'Ingrese o seleccione el barrio, corregimiento o vereda.';
-    if (payload.nombre_acudiente.length < 2)
+    }
+    if (payload.nombre_acudiente.length < 2) {
       errors.nombre_acudiente = 'Ingrese el nombre del padre, madre o acudiente.';
-    if (!/^[0-9]{7,15}$/.test(payload.telefono))
+    }
+    if (!/^[0-9]{7,15}$/.test(payload.telefono)) {
       errors.telefono = 'Ingrese un número de contacto válido (solo dígitos, entre 7 y 15 números).';
+    }
+    if (!payload.autorizacion_datos) {
+      errors.autorizacion_datos = 'Confirme la autorización de tratamiento de datos para continuar.';
+    }
 
     return { payload, errors, isValid: Object.keys(errors).length === 0 };
   }
@@ -395,7 +410,12 @@
     els.btnSubmitNino.disabled = true;
     try {
       const res = await api.createNino(payload);
+      // Confirmar únicamente cuando el backend y Google Sheets respondieron OK
+      if (!res || res.ok !== true) {
+        throw new Error('No se recibió confirmación del guardado en Google Sheets.');
+      }
       resetForm();
+      els.serviceStatusAlert.classList.add('hidden');
       els.successBannerMsg.textContent =
         res.message || 'El niño fue registrado correctamente para recibir su regalo navideño.';
       els.successBanner.classList.remove('hidden');
@@ -406,9 +426,10 @@
       const msg =
         err && err.message && !String(err.message).includes('Failed to fetch')
           ? err.message
-          : 'Error de conexión con el servidor. Verifique su internet e intente nuevamente.';
+          : 'Error de conexión con el servidor de Google Sheets. Sus datos no se guardaron; intente nuevamente.';
       els.formAlert.textContent = msg;
       els.formAlert.className = 'inline-alert inline-alert-error';
+      els.formAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       showToast(msg, 'error');
     } finally {
       isSubmitting = false;
@@ -419,10 +440,22 @@
   async function init() {
     populateAges();
     try {
-      const { ubicaciones } = await api.getUbicaciones();
+      const [{ ubicaciones }, health] = await Promise.all([
+        api.getUbicaciones(),
+        api.checkHealth(),
+      ]);
       state.ubicaciones = ubicaciones || [];
       populateDepartamentos();
-      await refreshBarrios();
+
+      if (!health || health.ok !== true) {
+        els.serviceStatusAlert.textContent =
+          `⚠️ ${(health && health.error) || 'Servicio desconectado del servidor de Google Sheets.'} ` +
+          'En este momento no se confirmarán registros hasta restablecer la conexión.';
+        els.serviceStatusAlert.classList.remove('hidden');
+      } else {
+        els.serviceStatusAlert.classList.add('hidden');
+        await refreshBarrios();
+      }
     } catch {
       showToast('No se pudieron cargar las ubicaciones.', 'error');
     }

@@ -3,6 +3,17 @@ class DuplicateError extends Error {
     super(message);
     this.name = 'DuplicateError';
     this.status = 409;
+    this.code = 'DUPLICATE_RECORD';
+  }
+}
+
+class AlreadyDeliveredError extends Error {
+  constructor(message = 'Este regalo ya fue marcado como entregado.', existingEntrega = null) {
+    super(message);
+    this.name = 'AlreadyDeliveredError';
+    this.status = 409;
+    this.code = 'ALREADY_DELIVERED';
+    this.existingEntrega = existingEntrega;
   }
 }
 
@@ -11,10 +22,12 @@ class NotFoundError extends Error {
     super(message);
     this.name = 'NotFoundError';
     this.status = 404;
+    this.code = 'NOT_FOUND';
   }
 }
 
 module.exports = {
   DuplicateError,
+  AlreadyDeliveredError,
   NotFoundError,
 };

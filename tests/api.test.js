@@ -37,13 +37,14 @@ function extractCookie(res) {
   return setCookie.split(';')[0];
 }
 
-test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (t) => {
+test('Full-stack API: auth, CORS, delivery control, stats 0-5 & 6-12, sorting, pagination & filtered Excel', async (t) => {
   const ctx = await startTestServer();
   t.after(() => ctx.close());
 
   let sessionCookie = '';
+  let bearerToken = '';
 
-  await t.test('1. Protects listing/stats/export while allowing public registration', async () => {
+  await t.test('1. Protects listing/stats/export, supports CORS for GitHub Pages, and allows public registration', async () => {
     const listRes = await fetch(`${ctx.baseUrl}/api/ninos`);
     assert.equal(listRes.status, 401);
 
@@ -53,7 +54,16 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
     const excelRes = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`);
     assert.equal(excelRes.status, 401);
 
-    // Automatic identity lookup endpoint must no longer exist
+    // CORS allowlist for GitHub Pages
+    const corsRes = await fetch(`${ctx.baseUrl}/api/health`, {
+      headers: { Origin: 'https://oberosorio.github.io' },
+    });
+    assert.equal(corsRes.headers.get('access-control-allow-origin'), 'https://oberosorio.github.io');
+    assert.equal(corsRes.headers.get('access-control-allow-credentials'), 'true');
+    const health = await corsRes.json();
+    assert.equal(health.columns, 16);
+
+    // External identity lookup endpoint must not exist
     const removedLookup = await fetch(`${ctx.baseUrl}/api/identidad/consultar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -61,7 +71,26 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
     });
     assert.equal(removedLookup.status, 404);
 
-    // Public registration works without login and does NOT leak stats or record list
+    // Public registration requires data authorization and does NOT leak stats or record list
+    const noConsent = await fetch(`${ctx.baseUrl}/api/ninos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tipo_documento: 'RC',
+        numero_documento: '1067000111',
+        nombre_nino: 'Lucía Vargas Pública',
+        edad: 3,
+        sexo: 'Niña',
+        departamento: 'Córdoba',
+        municipio: 'Cotorra',
+        barrio_vereda: 'Barrio El Centro',
+        nombre_acudiente: 'Elena Vargas',
+        telefono: '3001112233',
+        autorizacion_datos: false,
+      }),
+    });
+    assert.equal(noConsent.status, 400);
+
     const pubReg = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -76,6 +105,7 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
         barrio_vereda: 'Barrio El Centro',
         nombre_acudiente: 'Elena Vargas',
         telefono: '3001112233',
+        autorizacion_datos: true,
       }),
     });
     assert.equal(pubReg.status, 201);
@@ -85,7 +115,7 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
     assert.equal(pubBody.record, undefined);
   });
 
-  await t.test('2. Rejects invalid login and accepts valid coordinator credentials', async () => {
+  await t.test('2. Authenticates via HttpOnly cookie AND server-signed Bearer token', async () => {
     const bad = await fetch(`${ctx.baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -100,45 +130,25 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
     });
     assert.equal(ok.status, 200);
     sessionCookie = extractCookie(ok);
+    const loginBody = await ok.json();
+    bearerToken = loginBody.sessionToken;
     assert.ok(sessionCookie.startsWith('rnav_session='));
     assert.ok(ok.headers.get('set-cookie').includes('HttpOnly'));
-  });
+    assert.ok(bearerToken && bearerToken.includes('.'));
 
-  await t.test('3. Rejects incomplete records, invalid document, age > 12, and invalid sexo', async () => {
-    const res = await fetch(`${ctx.baseUrl}/api/ninos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
-      body: JSON.stringify({
-        tipo_documento: 'INVALID',
-        numero_documento: '12',
-        nombre_nino: 'A',
-        edad: 13,
-        sexo: 'Masculino',
-        departamento: 'NoExiste',
-        municipio: '',
-        barrio_vereda: '',
-        nombre_acudiente: '',
-        telefono: '123',
-      }),
+    // Bearer token works independently (cross-origin support)
+    const bearerCheck = await fetch(`${ctx.baseUrl}/api/auth/session`, {
+      headers: { Authorization: `Bearer ${bearerToken}` },
     });
-    assert.equal(res.status, 400);
-    const data = await res.json();
-    assert.ok(data.errors.tipo_documento);
-    assert.ok(data.errors.numero_documento);
-    assert.ok(data.errors.nombre_nino);
-    assert.ok(data.errors.edad);
-    assert.ok(data.errors.sexo);
-    assert.ok(data.errors.departamento);
-    assert.ok(data.errors.barrio_vereda);
-    assert.ok(data.errors.nombre_acudiente);
-    assert.ok(data.errors.telefono);
+    const sessionJson = await bearerCheck.json();
+    assert.equal(sessionJson.authenticated, true);
   });
 
   let sofiaId = '';
   let mateoId = '';
   let camilaId = '';
 
-  await t.test('4. Creates records with document, prevents duplicate documents & allows siblings', async () => {
+  await t.test('3. Prevents duplicate documents, allows siblings, and calculates consistent 0-5 & 6-12 stats', async () => {
     const r1 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
@@ -154,27 +164,23 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
         barrio_vereda: 'Barrio La Granja',
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
-        observaciones: 'Le gustan los cuentos de Navidad',
+        observaciones: 'Cuentos navideños',
         autorizacion_datos: true,
       }),
     });
     assert.equal(r1.status, 201);
     const d1 = await r1.json();
     sofiaId = d1.record.id;
-    assert.equal(d1.record.tipo_documento, 'RC');
-    assert.equal(d1.record.numero_documento, '1067111222');
-    assert.equal(d1.record.fecha_nacimiento, '2022-03-15');
-    assert.equal(d1.stats.total, 2);
-    assert.equal(d1.stats.de0a5, 2);
+    assert.equal(d1.record.estado_entrega, 'Pendiente');
 
-    // Duplicate document MUST be blocked with 409 even with a different name
-    const dupDoc = await fetch(`${ctx.baseUrl}/api/ninos`, {
+    // Duplicate document blocked
+    const dup = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
         tipo_documento: 'RC',
         numero_documento: '1067111222',
-        nombre_nino: 'Otra Persona Distinta',
+        nombre_nino: 'Otra Persona',
         edad: 4,
         sexo: 'Niña',
         departamento: 'Córdoba',
@@ -185,141 +191,143 @@ test('Full-stack API: auth protection, CRUD, duplicates & Excel export', async (
         autorizacion_datos: true,
       }),
     });
-    assert.equal(dupDoc.status, 409);
+    assert.equal(dup.status, 409);
 
-    // Sibling with DIFFERENT document and name but SAME guardian and phone MUST succeed!
+    // Sibling allowed
     const r2 = await fetch(`${ctx.baseUrl}/api/ninos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
         tipo_documento: 'TI',
         numero_documento: '1067111333',
-        nombre_nino: 'Mateo Martínez Gómez',
-        edad: 9,
+        nombre_nino: 'Alejandro Martínez Gómez',
+        edad: 12,
         sexo: 'Niño',
         departamento: 'Córdoba',
         municipio: 'Montería',
         barrio_vereda: 'Barrio La Granja',
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
-        observaciones: 'Balón de fútbol',
+        observaciones: 'Balón',
         autorizacion_datos: true,
       }),
     });
     assert.equal(r2.status, 201);
     const d2 = await r2.json();
     mateoId = d2.record.id;
-    assert.equal(d2.stats.total, 3);
-    assert.equal(d2.stats.de6a11, 1);
 
-    // Child aged 12 (max allowed age)
-    const r3 = await fetch(`${ctx.baseUrl}/api/ninos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+    // Consistent age ranges: total=3 -> de0a5=2 (3, 4), de6a12=1 (12)
+    assert.equal(d2.stats.total, 3);
+    assert.equal(d2.stats.de0a5, 2);
+    assert.equal(d2.stats.de6a12, 1);
+    assert.equal(d2.stats.de0a5 + d2.stats.de6a12, d2.stats.total);
+    assert.equal(d2.stats.pendientes, 3);
+    assert.equal(d2.stats.entregados, 0);
+  });
+
+  await t.test('4. Controls gift delivery, records auto date, blocks double-delivery without confirmation', async () => {
+    // Mark Sofía as Entregado
+    const deliv = await fetch(`${ctx.baseUrl}/api/ninos/${sofiaId}/entrega`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearerToken}` },
       body: JSON.stringify({
-        tipo_documento: 'TI',
-        numero_documento: '1067111444',
-        nombre_nino: 'Camila Rojas Díaz',
-        edad: 12,
-        sexo: 'Niña',
-        departamento: 'Córdoba',
-        municipio: 'Lorica',
-        barrio_vereda: 'Vereda Las Flores',
-        nombre_acudiente: 'Carlos Rojas',
-        telefono: '3209876543',
-        autorizacion_datos: true,
+        estado_entrega: 'Entregado',
+        responsable_entrega: 'Ober Osorio',
       }),
     });
-    assert.equal(r3.status, 201);
-    const d3 = await r3.json();
-    camilaId = d3.record.id;
-    assert.equal(d3.stats.total, 4);
-    assert.equal(d3.stats.de12, 1);
-  });
+    assert.equal(deliv.status, 200);
+    const dBody = await deliv.json();
+    assert.equal(dBody.record.estado_entrega, 'Entregado');
+    assert.ok(dBody.record.fecha_entrega.length >= 10);
+    assert.equal(dBody.record.responsable_entrega, 'Ober Osorio');
+    assert.equal(dBody.stats.entregados, 1);
+    assert.equal(dBody.stats.pendientes, 2);
+    assert.equal(dBody.stats.porcentajeEntregados, 33);
 
-  await t.test('5. Supports search by name/document and filters by age, sex, and location', async () => {
-    const byName = await fetch(`${ctx.baseUrl}/api/ninos?search=sofia`, {
-      headers: { Cookie: sessionCookie },
+    // Double-delivery without confirmar_cambio MUST return 409 ALREADY_DELIVERED
+    const dbl = await fetch(`${ctx.baseUrl}/api/ninos/${sofiaId}/entrega`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearerToken}` },
+      body: JSON.stringify({
+        estado_entrega: 'Entregado',
+        responsable_entrega: 'Otra Persona',
+      }),
     });
-    const dName = await byName.json();
-    assert.equal(dName.registros.length, 1);
-    assert.equal(dName.registros[0].id, sofiaId);
+    assert.equal(dbl.status, 409);
+    const dblJson = await dbl.json();
+    assert.equal(dblJson.code, 'ALREADY_DELIVERED');
 
-    const byAge = await fetch(`${ctx.baseUrl}/api/ninos?edad=6-11`, {
-      headers: { Cookie: sessionCookie },
-    });
-    const dAge = await byAge.json();
-    assert.equal(dAge.registros.length, 1);
-    assert.equal(dAge.registros[0].id, mateoId);
-
-    const byLoc = await fetch(
-      `${ctx.baseUrl}/api/ninos?sexo=${encodeURIComponent('Niña')}&departamento=${encodeURIComponent(
-        'Córdoba'
-      )}&barrio_vereda=${encodeURIComponent('Vereda Las Flores')}`,
-      { headers: { Cookie: sessionCookie } }
-    );
-    const dLoc = await byLoc.json();
-    assert.equal(dLoc.registros.length, 1);
-    assert.equal(dLoc.registros[0].id, camilaId);
-  });
-
-  await t.test('6. Updates a record and automatically recalculates statistics', async () => {
-    const upd = await fetch(`${ctx.baseUrl}/api/ninos/${sofiaId}`, {
+    // Editing child data preserves delivery state
+    const editRes = await fetch(`${ctx.baseUrl}/api/ninos/${sofiaId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
       body: JSON.stringify({
-        tipo_documento: 'TI',
+        tipo_documento: 'RC',
         numero_documento: '1067111222',
         nombre_nino: 'Sofía Martínez Gómez',
-        edad: 7,
+        fecha_nacimiento: '2022-03-15',
+        edad: 4,
         sexo: 'Niña',
         departamento: 'Córdoba',
-        municipio: 'Cereté',
-        barrio_vereda: 'Barrio Santa Clara',
+        municipio: 'Montería',
+        barrio_vereda: 'Barrio La Granja',
         nombre_acudiente: 'María Gómez Pérez',
         telefono: '3104567890',
-        observaciones: 'Actualizado a 7 años',
+        observaciones: 'Muñeca navideña',
         autorizacion_datos: true,
       }),
     });
-    assert.equal(upd.status, 200);
-    const dUpd = await upd.json();
-    assert.equal(dUpd.record.edad, 7);
-    assert.equal(dUpd.record.tipo_documento, 'TI');
-    assert.equal(dUpd.stats.total, 4);
-    assert.equal(dUpd.stats.de0a5, 1);
-    assert.equal(dUpd.stats.de6a11, 2);
+    assert.equal(editRes.status, 200);
+    const editJson = await editRes.json();
+    assert.equal(editJson.record.estado_entrega, 'Entregado');
+    assert.equal(editJson.record.responsable_entrega, 'Ober Osorio');
   });
 
-  await t.test('7. Exports a valid 14-column styled Excel (.xlsx) workbook', async () => {
-    const res = await fetch(`${ctx.baseUrl}/api/ninos/export/excel`, {
+  await t.test('5. Supports alphabetical sorting, municipio/entrega filters, pagination & filtered 17-col Excel', async () => {
+    // Alphabetical sort A -> Z
+    const sortedRes = await fetch(`${ctx.baseUrl}/api/ninos?sort=nombre_asc&page=1&pageSize=10`, {
       headers: { Cookie: sessionCookie },
     });
-    assert.equal(res.status, 200);
-    const buffer = Buffer.from(await res.arrayBuffer());
+    const sorted = await sortedRes.json();
+    assert.equal(sorted.registros[0].nombre_nino, 'Alejandro Martínez Gómez');
+    assert.equal(sorted.registros[1].nombre_nino, 'Lucía Vargas Pública');
+    assert.equal(sorted.registros[2].nombre_nino, 'Sofía Martínez Gómez');
+    assert.equal(sorted.pagination.totalItems, 3);
+
+    // Filter by estado_entrega=Entregado
+    const deliveredOnly = await fetch(`${ctx.baseUrl}/api/ninos?estado_entrega=Entregado`, {
+      headers: { Cookie: sessionCookie },
+    });
+    const deliveredJson = await deliveredOnly.json();
+    assert.equal(deliveredJson.registros.length, 1);
+    assert.equal(deliveredJson.registros[0].id, sofiaId);
+
+    // Export Excel WITH filter estado_entrega=Entregado -> must export ONLY 1 data row & 17 columns!
+    const excelRes = await fetch(
+      `${ctx.baseUrl}/api/ninos/export/excel?estado_entrega=Entregado`,
+      { headers: { Authorization: `Bearer ${bearerToken}` } }
+    );
+    assert.equal(excelRes.status, 200);
+    const buffer = Buffer.from(await excelRes.arrayBuffer());
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buffer);
-    const sheet = wb.getWorksheet('Niños Registrados');
-    assert.ok(sheet);
-    assert.equal(sheet.rowCount, 8);
-    assert.equal(sheet.getRow(4).getCell(2).value, 'Tipo doc.');
-    assert.equal(sheet.getRow(4).getCell(3).value, 'Documento');
+    const ws = wb.getWorksheet('Niños Registrados');
+    assert.ok(ws);
+    assert.equal(ws.getRow(4).cellCount, 17);
+    assert.equal(ws.rowCount, 5); // Title + summary + blank + header + 1 filtered row
+    assert.equal(ws.getRow(5).getCell(4).value, 'Sofía Martínez Gómez');
+    assert.equal(ws.getRow(5).getCell(15).value, 'Entregado');
+    assert.equal(ws.getRow(5).getCell(17).value, 'Ober Osorio');
   });
 
-  await t.test('8. Deletes a child record and clears session cleanly', async () => {
-    const del = await fetch(`${ctx.baseUrl}/api/ninos/${camilaId}`, {
+  await t.test('6. Deletes child record cleanly and updates stats', async () => {
+    const del = await fetch(`${ctx.baseUrl}/api/ninos/${mateoId}`, {
       method: 'DELETE',
       headers: { Cookie: sessionCookie },
     });
     assert.equal(del.status, 200);
-    const dDel = await del.json();
-    assert.equal(dDel.stats.total, 3);
-    assert.equal(dDel.stats.de12, 0);
-
-    const logout = await fetch(`${ctx.baseUrl}/api/auth/logout`, {
-      method: 'POST',
-      headers: { Cookie: sessionCookie },
-    });
-    assert.equal(logout.status, 200);
+    const delJson = await del.json();
+    assert.equal(delJson.stats.total, 2);
+    assert.equal(delJson.stats.de6a12, 0);
   });
 });

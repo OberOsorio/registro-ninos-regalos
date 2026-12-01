@@ -9,11 +9,12 @@ for (const entry of ubicaciones) {
   departamentosMap.set(entry.departamento, new Set(entry.municipios));
 }
 
-const SEXOS_VALIDOS = new Set(['Niño', 'Niña']);
 const TIPOS_DOCUMENTO_VALIDOS = new Set(['RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS']);
+const SEXOS_VALIDOS = new Set(['Niño', 'Niña']);
+const ESTADOS_ENTREGA_VALIDOS = new Set(['Pendiente', 'Entregado']);
 
 /**
- * Normalizes strings for accent-insensitive, case-insensitive, whitespace-collapsed comparisons.
+ * Normalizes Spanish text for duplicate checks and search (lowercase, accents removed, collapsed spaces).
  */
 function normalizeText(value) {
   return String(value ?? '')
@@ -25,7 +26,7 @@ function normalizeText(value) {
 }
 
 /**
- * Collapses extra internal spaces and trims user text inputs cleanly.
+ * Collapses whitespace and strips control characters from user text input.
  */
 function cleanText(value) {
   return String(value ?? '')
@@ -35,7 +36,7 @@ function cleanText(value) {
 }
 
 /**
- * Strips non-digit characters from numeric inputs (phone / document number).
+ * Keeps numeric digits only for document numbers and phone numbers.
  */
 function cleanDigits(value) {
   return String(value ?? '').replace(/\D+/g, '');
@@ -125,6 +126,7 @@ function validateNinoInput(raw = {}) {
   const nombre_acudiente = cleanText(raw.nombre_acudiente);
   const telefono = cleanPhone(raw.telefono);
   const observaciones = cleanText(raw.observaciones).slice(0, 500);
+  const autorizacion_datos = raw.autorizacion_datos === true || raw.autorizacion_datos === 'true';
 
   if (!TIPOS_DOCUMENTO_VALIDOS.has(tipo_documento)) {
     errors.tipo_documento = 'Seleccione un tipo de documento válido.';
@@ -184,6 +186,11 @@ function validateNinoInput(raw = {}) {
     errors.telefono = 'Ingrese un número de contacto numérico válido (entre 7 y 15 dígitos).';
   }
 
+  if (!autorizacion_datos) {
+    errors.autorizacion_datos =
+      'Debe confirmar la autorización de tratamiento de datos del acudiente para registrar al menor.';
+  }
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
@@ -213,6 +220,41 @@ function validateNinoInput(raw = {}) {
       observaciones,
       autorizacion_datos: true,
       ...keys,
+    },
+  };
+}
+
+/**
+ * Validates gift delivery update payload.
+ */
+function validateEntregaInput(raw = {}, fallbackResponsable = '') {
+  const errors = {};
+  const estado_entrega = cleanText(raw.estado_entrega);
+  const responsableRaw = cleanText(raw.responsable_entrega || fallbackResponsable);
+  const confirmar_cambio = raw.confirmar_cambio === true || raw.confirmar_cambio === 'true';
+
+  if (!ESTADOS_ENTREGA_VALIDOS.has(estado_entrega)) {
+    errors.estado_entrega = 'El estado de entrega debe ser Pendiente o Entregado.';
+  }
+
+  if (estado_entrega === 'Entregado') {
+    if (!responsableRaw || responsableRaw.length < 2) {
+      errors.responsable_entrega = 'Indique el nombre del responsable de la entrega (mínimo 2 caracteres).';
+    } else if (responsableRaw.length > 120) {
+      errors.responsable_entrega = 'El nombre del responsable no debe superar los 120 caracteres.';
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+
+  return {
+    valid: true,
+    data: {
+      estado_entrega,
+      responsable_entrega: estado_entrega === 'Entregado' ? responsableRaw : '',
+      confirmar_cambio,
     },
   };
 }
@@ -251,6 +293,7 @@ module.exports = {
   departamentosMap,
   TIPOS_DOCUMENTO_VALIDOS,
   SEXOS_VALIDOS,
+  ESTADOS_ENTREGA_VALIDOS,
   normalizeText,
   cleanText,
   cleanDigits,
@@ -259,5 +302,6 @@ module.exports = {
   isValidBirthDate,
   buildDuplicateKeys,
   validateNinoInput,
+  validateEntregaInput,
   validateBarrioInput,
 };

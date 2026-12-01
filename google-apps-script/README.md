@@ -1,28 +1,24 @@
-# Conexión con Google Sheets mediante Google Apps Script
+# Conexión Segura mediante Google Apps Script (`REGISTRO_NAVIDAD`)
 
-Este script permite conectar el backend seguro de **Registro Navideño de Niños** con la hoja de cálculo privada:
+Este directorio contiene el script intermediario [`Code.gs`](Code.gs) que conecta el backend Node.js de **Registro Navideño de Niños** con su hoja privada de Google Sheets sin hacer público el documento ni exponer secretos en el navegador.
 
-- **ID:** `1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q`
-- **Pestaña:** `REGISTRO_NAVIDAD`
+- **Documento destino fijo:** `https://docs.google.com/spreadsheets/d/1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q/edit`
+- **Pestaña oficial:** `REGISTRO_NAVIDAD` (**16 columnas**):
+  1. `ID_REGISTRO` · 2. `FECHA_REGISTRO` · 3. `TIPO_DOCUMENTO` · 4. `NUMERO_DOCUMENTO` · 5. `NOMBRE_COMPLETO` · 6. `FECHA_NACIMIENTO` · 7. `EDAD` · 8. `SEXO` · 9. `MUNICIPIO` · 10. `BARRIO_CORREGIMIENTO_VEREDA` · 11. `NOMBRE_ACUDIENTE` · 12. `TELEFONO` · 13. `OBSERVACIONES` · 14. `ESTADO_ENTREGA` · 15. `FECHA_ENTREGA` · 16. `RESPONSABLE_ENTREGA`
 
-## Pasos de despliegue seguro
+## Pasos de publicación (3 minutos)
 
-1. Abra su hoja de cálculo en Google Sheets.
-2. Vaya a **Extensiones → Apps Script**.
-3. Reemplace el contenido de `Code.gs` por [`Code.gs`](./Code.gs) y guarde.
-4. En **Configuración del proyecto (⚙) → Propiedades de la secuencia de comandos**, agregue:
-   - Propiedad: `API_SECRET`
-   - Valor: una clave secreta larga aleatoria (mínimo 16 caracteres).
-5. Haga clic en **Implementar → Nueva implementación → Aplicación web**:
-   - **Ejecutar como:** Yo (propietario de la hoja).
-   - **Quién tiene acceso:** Cualquier usuario *(las solicitudes sin `API_SECRET` válido son rechazadas automáticamente con `401`)*.
-6. Copie la URL generada y configúrela **únicamente en el archivo `.env` del servidor backend** (nunca en el frontend):
-
-```env
-GOOGLE_SHEETS_SPREADSHEET_ID=1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q
-GOOGLE_SHEETS_TAB_NAME=REGISTRO_NAVIDAD
-GOOGLE_APPS_SCRIPT_URL=https://script.google.com/macros/s/SU_DEPLOYMENT_ID/exec
-GOOGLE_APPS_SCRIPT_SECRET=la-misma-clave-de-API_SECRET
-```
-
-> **Protección de menores:** Mantenga la hoja de cálculo como **privada** en Google Drive. Nunca la comparta con enlace público.
+1. Abra su hoja de cálculo privada en Google Sheets -> **Extensiones** -> **Apps Script**.
+2. Copie todo el contenido de [`Code.gs`](Code.gs), péguelo en el editor y guarde.
+3. Abra **Configuración del proyecto** (ícono de engranaje) -> **Propiedades de secuencia de comandos** -> **Agregar propiedad**:
+   - **Propiedad:** `API_SECRET`
+   - **Valor:** genere una clave aleatoria larga (mínimo 24 caracteres). Nunca la comparta ni la coloque en JavaScript público.
+4. Haga clic en **Implementar** -> **Nueva implementación** -> **Aplicación web**:
+   - **Ejecutar como:** `Yo` (propietario de la hoja).
+   - **Quién tiene acceso:** `Cualquier usuario` (el acceso real está bloqueado con `API_SECRET` en `doPost` y `doGet` rechaza cualquier solicitud GET con `405`).
+5. Copie la URL de la aplicación web (`/exec`) y configúrela en las variables de entorno de su servidor Node.js (Render / Railway / `.env`):
+   ```env
+   GOOGLE_APPS_SCRIPT_URL=https://script.google.com/macros/s/SU_ID/exec
+   GOOGLE_APPS_SCRIPT_SECRET=LA_MISMA_CLAVE_DE_API_SECRET
+   ```
+6. Mantenga el archivo de Google Sheets en modo **Restringido / Privado** en Google Drive.

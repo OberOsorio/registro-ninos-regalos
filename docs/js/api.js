@@ -1,46 +1,33 @@
+/**
+ * Cliente API oficial para Registro Navideño de Niños.
+ *
+ * REGLAS DE INTEGRIDAD Y SEGURIDAD:
+ * - Todo registro, consulta, edición, control de entrega y eliminación se ejecuta
+ *   exclusivamente contra el backend Node.js autorizado conectado a Google Sheets.
+ * - NUNCA utiliza localStorage como base de datos de producción.
+ * - NUNCA valida credenciales en el navegador ni almacena claves privadas.
+ * - Si el servidor o Google Sheets no están disponibles, informa un error claro
+ *   y nunca simula una confirmación exitosa.
+ */
 (function () {
-  const STORAGE_KEYS = {
-    ninos: 'rnav_ninos_navidad_v1',
-    barrios: 'rnav_barrios_config_v1',
-    session: 'rnav_gh_session_v1',
-  };
+  const SESSION_TOKEN_KEY = 'rnav_bearer_token_v1';
+  const configuredBase = String(
+    (window.NAVIDAD_CONFIG && window.NAVIDAD_CONFIG.API_BASE_URL) || ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
 
-  // Hash SHA-256 de las credenciales en modo estático (nunca texto plano en la interfaz)
-  const STATIC_AUTH_HASH = '2d809603ca0bb5d0c487827613811cd840052df58caaf956c0a24b0cfde6452e';
-  const TIPOS_DOC_VALIDOS = new Set(['RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS']);
+  const isStaticHostWithoutBackend =
+    !configuredBase &&
+    (window.location.protocol === 'file:' || window.location.hostname.endsWith('github.io'));
 
-  let modePromise = null;
   let ubicacionesCache = null;
-
-  function buildQuery(params = {}) {
-    const qs = new URLSearchParams();
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && String(value).trim() !== '') {
-        qs.set(key, String(value).trim());
-      }
-    });
-    const str = qs.toString();
-    return str ? `?${str}` : '';
-  }
-
-  function normalizeText(value) {
-    return String(value ?? '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
 
   function cleanText(value) {
     return String(value ?? '')
       .replace(/[\r\n\t]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  }
-
-  function cleanDigits(value) {
-    return String(value ?? '').replace(/\D+/g, '');
   }
 
   function isValidBirthDate(fechaStr) {
@@ -69,674 +56,284 @@
     return year >= ry - 120;
   }
 
-  function makeHttpError(message, status = 400, errors = null) {
+  function makeHttpError(message, status = 500, extra = {}) {
     const err = new Error(message);
     err.status = status;
-    err.errors = errors;
+    Object.assign(err, extra);
     return err;
   }
 
-  function generateId() {
-    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-      return window.crypto.randomUUID();
+  function getStoredToken() {
+    try {
+      return sessionStorage.getItem(SESSION_TOKEN_KEY) || '';
+    } catch {
+      return '';
     }
-    return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
-  async function sha256Hex(text) {
-    const data = new TextEncoder().encode(text);
-    const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(hashBuffer))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
+  function setStoredToken(token) {
+    try {
+      if (token) sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+      else sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
   }
 
-  async function detectMode() {
-    if (modePromise) return modePromise;
+  function resolveApiUrl(endpointPath) {
+    const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
+    if (configuredBase) {
+      return `${configuredBase}${cleanPath}`;
+    }
+    return `.${cleanPath}`;
+  }
 
-    modePromise = (async () => {
-      if (
-        window.location.protocol === 'file:' ||
-        window.location.hostname.endsWith('github.io')
-      ) {
-        return 'static';
+  function buildQuery(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        qs.set(key, String(val).trim());
       }
-
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 1600);
-        const res = await fetch('./api/health', {
-          method: 'GET',
-          credentials: 'same-origin',
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const ct = res.headers.get('content-type') || '';
-          if (ct.includes('application/json')) {
-            const data = await res.json();
-            if (data && data.ok) return 'backend';
-          }
-        }
-      } catch {
-        // Sin servidor Node activo: activar modo estático persistente
-      }
-      return 'static';
-    })();
-
-    return modePromise;
-  }
-
-  async function backendRequest(path, options = {}) {
-    const response = await fetch(path, {
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options.headers || {}),
-      },
-      ...options,
     });
+    const str = qs.toString();
+    return str ? `?${str}` : '';
+  }
+
+  function ensureBackendConfigured() {
+    if (isStaticHostWithoutBackend) {
+      throw makeHttpError(
+        'El servidor conectado a Google Sheets aún no está vinculado a esta página pública (configure API_BASE_URL en docs/js/config.js con la URL de su backend Node.js desplegado). No se guardó ningún registro.',
+        503,
+        { code: 'BACKEND_NOT_CONFIGURED' }
+      );
+    }
+  }
+
+  async function backendRequest(endpointPath, options = {}) {
+    ensureBackendConfigured();
+
+    const headers = {
+      Accept: 'application/json',
+      ...(options.headers || {}),
+    };
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    const token = getStoredToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    let res;
+    try {
+      res = await fetch(resolveApiUrl(endpointPath), {
+        credentials: 'include',
+        ...options,
+        headers,
+      });
+    } catch {
+      throw makeHttpError(
+        'No fue posible conectar con el servidor de registro (Google Sheets). Verifique su conexión a internet e intente nuevamente; sus datos no se guardaron.',
+        503,
+        { code: 'NETWORK_ERROR' }
+      );
+    }
 
     let body = null;
-    const contentType = response.headers.get('content-type') || '';
+    const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
-      body = await response.json();
-    } else {
-      body = await response.text();
+      body = await res.json();
     }
 
-    if (!response.ok) {
-      throw makeHttpError(
-        (body && body.error) || (body && body.message) || 'Error en la comunicación con el servidor.',
-        response.status,
-        (body && body.errors) || null
-      );
+    if (res.status === 401) {
+      setStoredToken('');
+    }
+
+    if (!res.ok) {
+      const msg =
+        (body && body.error) ||
+        (res.status >= 500
+          ? 'Error de comunicación con Google Sheets. No se pudo confirmar el guardado; intente nuevamente.'
+          : 'No fue posible completar la solicitud.');
+      throw makeHttpError(msg, res.status, {
+        errors: body && body.errors,
+        code: body && body.code,
+        existingEntrega: body && body.existingEntrega,
+      });
     }
 
     return body;
   }
 
-  function readJson(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  function writeJson(key, value) {
-    localStorage.setItem(key, JSON.stringify(value));
-  }
-
-  function requireStaticAuth() {
-    const raw = sessionStorage.getItem(STORAGE_KEYS.session);
-    if (!raw) {
-      throw makeHttpError(
-        'Acceso restringido. Inicie sesión para consultar o gestionar los registros.',
-        401
-      );
-    }
-    try {
-      return JSON.parse(raw);
-    } catch {
-      throw makeHttpError('Sesión inválida. Inicie sesión nuevamente.', 401);
-    }
-  }
-
-  async function loadStaticUbicaciones() {
+  async function loadUbicacionesStaticFallback() {
     if (ubicacionesCache) return ubicacionesCache;
     const res = await fetch('./data/colombia-ubicaciones.json');
-    if (!res.ok) {
-      throw makeHttpError('No se pudo cargar el listado de departamentos y municipios.', 500);
-    }
+    if (!res.ok) throw new Error('No se pudieron cargar las ubicaciones de Colombia.');
     ubicacionesCache = await res.json();
     return ubicacionesCache;
   }
 
-  function computeStats(rows) {
-    let de0a5 = 0;
-    let de6a11 = 0;
-    let de12 = 0;
-    for (const r of rows) {
-      if (r.edad >= 0 && r.edad <= 5) de0a5 += 1;
-      else if (r.edad >= 6 && r.edad <= 11) de6a11 += 1;
-      else if (r.edad === 12) de12 += 1;
-    }
-    return { total: rows.length, de0a5, de6a11, de12 };
-  }
-
-  function computeFilterOptions(rows) {
-    return {
-      departamentos: [...new Set(rows.map((r) => r.departamento))].sort((a, b) =>
-        a.localeCompare(b, 'es')
-      ),
-      municipios: [...new Set(rows.map((r) => r.municipio))].sort((a, b) =>
-        a.localeCompare(b, 'es')
-      ),
-      barrios: [...new Set(rows.map((r) => r.barrio_vereda))].sort((a, b) =>
-        a.localeCompare(b, 'es')
-      ),
-    };
-  }
-
-  function filterStaticRows(rows, filters = {}) {
-    let result = [...rows].sort((a, b) =>
-      String(b.fecha_registro).localeCompare(String(a.fecha_registro))
-    );
-
-    if (filters.search && filters.search.trim()) {
-      const q = normalizeText(filters.search);
-      result = result.filter(
-        (r) =>
-          normalizeText(r.nombre_nino).includes(q) ||
-          normalizeText(r.nombre_acudiente).includes(q) ||
-          String(r.numero_documento || '').includes(q)
-      );
-    }
-
-    if (filters.edad !== undefined && filters.edad !== '' && filters.edad !== null) {
-      const ef = String(filters.edad).trim();
-      if (ef === '0-5') result = result.filter((r) => r.edad >= 0 && r.edad <= 5);
-      else if (ef === '6-11') result = result.filter((r) => r.edad >= 6 && r.edad <= 11);
-      else if (ef === '12') result = result.filter((r) => r.edad === 12);
-      else {
-        const exact = Number(ef);
-        if (Number.isInteger(exact)) result = result.filter((r) => r.edad === exact);
-      }
-    }
-
-    if (filters.sexo && filters.sexo.trim()) {
-      result = result.filter((r) => r.sexo === filters.sexo.trim());
-    }
-
-    if (filters.departamento && filters.departamento.trim()) {
-      result = result.filter((r) => r.departamento === filters.departamento.trim());
-    }
-
-    if (filters.municipio && filters.municipio.trim()) {
-      result = result.filter((r) => r.municipio === filters.municipio.trim());
-    }
-
-    if (filters.barrio_vereda && filters.barrio_vereda.trim()) {
-      const target = normalizeText(filters.barrio_vereda);
-      result = result.filter((r) => normalizeText(r.barrio_vereda) === target);
-    }
-
-    return result;
-  }
-
-  function validateStaticNino(raw = {}) {
-    const errors = {};
-    const tipo_documento = cleanText(raw.tipo_documento).toUpperCase();
-    const numero_documento = cleanDigits(raw.numero_documento);
-    const nombre_nino = cleanText(raw.nombre_nino);
-    const fechaNacimientoRaw = cleanText(raw.fecha_nacimiento);
-    let fecha_nacimiento = '';
-    const edad = raw.edad === '' || raw.edad === null || raw.edad === undefined ? NaN : Number(raw.edad);
-    const sexo = cleanText(raw.sexo);
-    const departamento = cleanText(raw.departamento);
-    const municipio = cleanText(raw.municipio);
-    const barrio_vereda = cleanText(raw.barrio_vereda);
-    const nombre_acudiente = cleanText(raw.nombre_acudiente);
-    const telefono = cleanDigits(raw.telefono);
-    const observaciones = cleanText(raw.observaciones).slice(0, 500);
-
-    if (!TIPOS_DOC_VALIDOS.has(tipo_documento))
-      errors.tipo_documento = 'Seleccione un tipo de documento válido.';
-    if (!/^[0-9]{5,15}$/.test(numero_documento))
-      errors.numero_documento = 'Ingrese un número de documento numérico válido (5 a 15 dígitos).';
-    if (nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
-
-    if (fechaNacimientoRaw) {
-      if (!isValidBirthDate(fechaNacimientoRaw)) {
-        errors.fecha_nacimiento = 'Ingrese una fecha de nacimiento válida (no futura).';
-      } else {
-        fecha_nacimiento = fechaNacimientoRaw;
-      }
-    }
-
-    if (!Number.isInteger(edad) || edad < 0 || edad > 12)
-      errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
-    if (!['Niño', 'Niña'].includes(sexo))
-      errors.sexo = 'Seleccione si es Niño o Niña.';
-    if (!departamento) errors.departamento = 'Seleccione un departamento.';
-    if (!municipio) errors.municipio = 'Seleccione un municipio.';
-    if (barrio_vereda.length < 2)
-      errors.barrio_vereda = 'Ingrese o seleccione el barrio, corregimiento o vereda.';
-    if (nombre_acudiente.length < 2)
-      errors.nombre_acudiente = 'Ingrese el nombre del padre, madre o acudiente.';
-    if (!/^[0-9]{7,15}$/.test(telefono))
-      errors.telefono = 'Ingrese un número de contacto numérico válido (7 a 15 dígitos).';
-
-    if (Object.keys(errors).length > 0) {
-      throw makeHttpError(
-        'Por favor complete correctamente todos los campos obligatorios.',
-        400,
-        errors
-      );
-    }
-
-    return {
-      tipo_documento,
-      numero_documento,
-      nombre_nino,
-      fecha_nacimiento,
-      edad,
-      sexo,
-      departamento,
-      municipio,
-      barrio_vereda,
-      nombre_acudiente,
-      telefono,
-      observaciones,
-      autorizacion_datos: true,
-      clave_duplicado_doc: `${tipo_documento}|${numero_documento}`,
-      clave_duplicado_tel: `${normalizeText(nombre_nino)}|${telefono}`,
-      clave_duplicado_acu: `${normalizeText(nombre_nino)}|${normalizeText(nombre_acudiente)}`,
-    };
-  }
-
-  function formatDateColombia(isoString) {
-    if (!isoString) return '';
-    const d = new Date(isoString);
-    if (Number.isNaN(d.getTime())) return String(isoString);
-    return new Intl.DateTimeFormat('es-CO', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(d);
-  }
-
-  function exportStaticExcel(filters = {}) {
-    requireStaticAuth();
-    const allRows = readJson(STORAGE_KEYS.ninos, []);
-    const registros = filterStaticRows(allRows, filters);
-    const stats = computeStats(allRows);
-    const dateSlug = new Date().toISOString().slice(0, 10);
-
-    const headers = [
-      'N.°',
-      'Tipo doc.',
-      'Documento',
-      'Nombre del niño',
-      'Fecha nacimiento',
-      'Edad',
-      'Sexo',
-      'Departamento',
-      'Municipio',
-      'Barrio, corregimiento o vereda',
-      'Nombre del acudiente',
-      'Teléfono',
-      'Observaciones',
-      'Fecha de registro',
-    ];
-
-    const dataRows = registros.map((nino, idx) => [
-      idx + 1,
-      nino.tipo_documento || '',
-      nino.numero_documento || '',
-      nino.nombre_nino,
-      nino.fecha_nacimiento || '',
-      `${nino.edad} ${nino.edad === 1 ? 'año' : 'años'}`,
-      nino.sexo,
-      nino.departamento,
-      nino.municipio,
-      nino.barrio_vereda,
-      nino.nombre_acudiente,
-      nino.telefono,
-      nino.observaciones || '',
-      formatDateColombia(nino.fecha_registro),
-    ]);
-
-    if (window.XLSX) {
-      const sheetData = [
-        ['REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS'],
-        [
-          `Exportado: ${formatDateColombia(new Date().toISOString())} | ` +
-            `Registros en archivo: ${registros.length} | ` +
-            `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12 años: ${stats.de12})`,
-        ],
-        [],
-        headers,
-        ...dataRows,
-      ];
-
-      const ws = window.XLSX.utils.aoa_to_sheet(sheetData);
-      ws['!cols'] = [
-        { wch: 6 },
-        { wch: 10 },
-        { wch: 15 },
-        { wch: 28 },
-        { wch: 15 },
-        { wch: 10 },
-        { wch: 10 },
-        { wch: 18 },
-        { wch: 18 },
-        { wch: 24 },
-        { wch: 26 },
-        { wch: 15 },
-        { wch: 28 },
-        { wch: 22 },
-      ];
-      const wb = window.XLSX.utils.book_new();
-      window.XLSX.utils.book_append_sheet(wb, ws, 'Niños Registrados');
-      window.XLSX.writeFile(wb, `Registro_Navideno_Ninos_${dateSlug}.xlsx`);
-      return;
-    }
-
-    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-    const csvLines = [headers.map(escapeCsv).join(','), ...dataRows.map((r) => r.map(escapeCsv).join(','))];
-    const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Registro_Navideno_Ninos_${dateSlug}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   window.NavidadAPI = {
     isValidBirthDate,
+    isBackendConfigured() {
+      return !isStaticHostWithoutBackend;
+    },
+    getBackendUrl() {
+      return configuredBase || window.location.origin;
+    },
+
+    async checkHealth() {
+      if (isStaticHostWithoutBackend) {
+        return {
+          ok: false,
+          code: 'BACKEND_NOT_CONFIGURED',
+          error:
+            'Esta vista estática aún no está conectada a un backend Node.js desplegado (configure API_BASE_URL en docs/js/config.js).',
+        };
+      }
+      try {
+        return await backendRequest('/api/health', { method: 'GET' });
+      } catch (err) {
+        return {
+          ok: false,
+          code: err.code || 'SERVICE_UNAVAILABLE',
+          error: err.message,
+        };
+      }
+    },
 
     async getSession() {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/auth/session', { method: 'GET' });
-      }
-      const raw = sessionStorage.getItem(STORAGE_KEYS.session);
-      if (!raw) {
-        return { authenticated: false, provider: 'github-pages' };
-      }
-      const session = JSON.parse(raw);
-      return {
-        authenticated: true,
-        user: session.user,
-        role: 'coordinador',
-        provider: 'github-pages',
-      };
+      return backendRequest('/api/auth/session', { method: 'GET' });
     },
 
     async login(usuario, clave) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ usuario, clave }),
-        });
+      const data = await backendRequest('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ usuario, clave }),
+      });
+      if (data && data.sessionToken) {
+        setStoredToken(data.sessionToken);
       }
-      const candidateHash = await sha256Hex(`${String(usuario || '').trim()}:${String(clave || '')}`);
-      if (candidateHash !== STATIC_AUTH_HASH) {
-        throw makeHttpError('Usuario o contraseña incorrectos.', 401);
-      }
-      const session = { user: String(usuario).trim(), role: 'coordinador', iat: Date.now() };
-      sessionStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
-      return {
-        authenticated: true,
-        user: session.user,
-        role: session.role,
-        provider: 'github-pages',
-        message: '¡Bienvenido al panel de registrados!',
-      };
+      return data;
     },
 
     async logout() {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/auth/logout', { method: 'POST' });
+      try {
+        return await backendRequest('/api/auth/logout', { method: 'POST' });
+      } finally {
+        setStoredToken('');
       }
-      sessionStorage.removeItem(STORAGE_KEYS.session);
-      return { authenticated: false, message: 'Sesión cerrada correctamente.' };
     },
 
     async getUbicaciones() {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/ubicaciones', { method: 'GET' });
+      if (isStaticHostWithoutBackend) {
+        const ubicaciones = await loadUbicacionesStaticFallback();
+        return { ubicaciones };
       }
-      const ubicaciones = await loadStaticUbicaciones();
-      return { ubicaciones };
+      try {
+        return await backendRequest('/api/ubicaciones', { method: 'GET' });
+      } catch {
+        const ubicaciones = await loadUbicacionesStaticFallback();
+        return { ubicaciones };
+      }
     },
 
     async listBarrios(params = {}) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest(`./api/barrios${buildQuery(params)}`, { method: 'GET' });
+      if (isStaticHostWithoutBackend) {
+        return { barrios: [] };
       }
-      const all = readJson(STORAGE_KEYS.barrios, []).sort((a, b) =>
-        a.nombre.localeCompare(b.nombre, 'es')
-      );
-      const departamento = String(params.departamento || '').trim();
-      const municipio = String(params.municipio || '').trim();
-      if (!departamento && !municipio) return { barrios: all };
-
-      const barrios = all.filter((item) => {
-        const isGlobal = !item.departamento && !item.municipio;
-        const matchesDeptoOnly = item.departamento === departamento && !item.municipio;
-        const matchesExact = item.departamento === departamento && item.municipio === municipio;
-        return isGlobal || matchesDeptoOnly || matchesExact;
-      });
-      return { barrios };
+      return backendRequest(`/api/barrios${buildQuery(params)}`, { method: 'GET' });
     },
 
     async createBarrio(payload) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/barrios', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-      }
-      requireStaticAuth();
-      const nombre = cleanText(payload.nombre);
-      const departamento = cleanText(payload.departamento);
-      const municipio = departamento ? cleanText(payload.municipio) : '';
-      if (nombre.length < 2) {
-        throw makeHttpError('Ingrese el nombre del barrio, corregimiento o vereda.', 400);
-      }
-
-      const all = readJson(STORAGE_KEYS.barrios, []);
-      const norm = normalizeText(nombre);
-      const dup = all.find(
-        (b) =>
-          b.departamento === departamento &&
-          b.municipio === municipio &&
-          b.nombre_normalizado === norm
-      );
-      if (dup) {
-        throw makeHttpError(`"${nombre}" ya está en la lista configurable.`, 409);
-      }
-
-      const created = {
-        id: generateId(),
-        departamento,
-        municipio,
-        nombre,
-        nombre_normalizado: norm,
-        fecha_creacion: new Date().toISOString(),
-      };
-      all.push(created);
-      writeJson(STORAGE_KEYS.barrios, all);
-      return {
-        barrio: created,
-        message: `"${created.nombre}" agregado a la lista configurable.`,
-      };
+      return backendRequest('/api/barrios', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
     },
 
     async deleteBarrio(id) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest(`./api/barrios/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      }
-      requireStaticAuth();
-      const all = readJson(STORAGE_KEYS.barrios, []);
-      const idx = all.findIndex((b) => b.id === id);
-      if (idx === -1) throw makeHttpError('No se encontró la ubicación configurada.', 404);
-      const [deleted] = all.splice(idx, 1);
-      writeJson(STORAGE_KEYS.barrios, all);
-      return { deleted, message: `"${deleted.nombre}" eliminado de la lista configurable.` };
+      return backendRequest(`/api/barrios/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     async createNino(payload) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/ninos', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-      }
-      const valid = validateStaticNino(payload);
-      const all = readJson(STORAGE_KEYS.ninos, []);
-
-      const dupDoc = all.find((r) => r.clave_duplicado_doc === valid.clave_duplicado_doc);
-      if (dupDoc) {
-        throw makeHttpError(
-          `Ya existe un niño registrado con el documento ${valid.tipo_documento} ${valid.numero_documento}.`,
-          409
-        );
-      }
-
-      const dup = all.find(
-        (r) =>
-          r.clave_duplicado_tel === valid.clave_duplicado_tel ||
-          r.clave_duplicado_acu === valid.clave_duplicado_acu
-      );
-      if (dup) {
-        throw makeHttpError(
-          `Ya existe un registro para "${valid.nombre_nino}" con el mismo acudiente o número de contacto.`,
-          409
-        );
-      }
-
-      const now = new Date().toISOString();
-      const record = {
-        id: generateId(),
-        ...valid,
-        fecha_autorizacion: now,
-        fecha_registro: now,
-        fecha_actualizacion: now,
-      };
-      all.push(record);
-      writeJson(STORAGE_KEYS.ninos, all);
-
-      return {
-        ok: true,
-        nombre_nino: record.nombre_nino,
-        message: `¡${record.nombre_nino} ha sido registrado correctamente para recibir su regalo navideño!`,
-      };
+      return backendRequest('/api/ninos', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
     },
 
     async listNinos(filters = {}) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest(`./api/ninos${buildQuery(filters)}`, { method: 'GET' });
-      }
-      requireStaticAuth();
-      const all = readJson(STORAGE_KEYS.ninos, []);
-      const registros = filterStaticRows(all, filters);
-      return {
-        registros,
-        stats: computeStats(all),
-        filterOptions: computeFilterOptions(all),
-        totalFiltrados: registros.length,
-      };
+      return backendRequest(`/api/ninos${buildQuery(filters)}`, { method: 'GET' });
     },
 
-    async getStats() {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest('./api/stats', { method: 'GET' });
-      }
-      requireStaticAuth();
-      const all = readJson(STORAGE_KEYS.ninos, []);
-      return { stats: computeStats(all) };
+    async getNinoById(id) {
+      return backendRequest(`/api/ninos/${encodeURIComponent(id)}`, { method: 'GET' });
     },
 
     async updateNino(id, payload) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest(`./api/ninos/${encodeURIComponent(id)}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
-      }
-      requireStaticAuth();
-      const valid = validateStaticNino(payload);
-      const all = readJson(STORAGE_KEYS.ninos, []);
-      const idx = all.findIndex((r) => r.id === id);
-      if (idx === -1) {
-        throw makeHttpError('No se encontró el registro del niño que intenta editar.', 404);
-      }
+      return backendRequest(`/api/ninos/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
 
-      const dupDoc = all.find(
-        (r) => r.id !== id && r.clave_duplicado_doc === valid.clave_duplicado_doc
-      );
-      if (dupDoc) {
-        throw makeHttpError(
-          `Otro registro ya tiene asignado el documento ${valid.tipo_documento} ${valid.numero_documento}.`,
-          409
-        );
-      }
-
-      const dup = all.find(
-        (r) =>
-          r.id !== id &&
-          (r.clave_duplicado_tel === valid.clave_duplicado_tel ||
-            r.clave_duplicado_acu === valid.clave_duplicado_acu)
-      );
-      if (dup) {
-        throw makeHttpError(
-          `Otro registro ya coincide con "${valid.nombre_nino}" y el mismo acudiente o número de contacto.`,
-          409
-        );
-      }
-
-      const updated = {
-        ...all[idx],
-        ...valid,
-        fecha_actualizacion: new Date().toISOString(),
-      };
-      all[idx] = updated;
-      writeJson(STORAGE_KEYS.ninos, all);
-
-      return {
-        record: updated,
-        stats: computeStats(all),
-        filterOptions: computeFilterOptions(all),
-        message: `Los datos de ${updated.nombre_nino} fueron actualizados correctamente.`,
-      };
+    async updateEntrega(id, payload) {
+      return backendRequest(`/api/ninos/${encodeURIComponent(id)}/entrega`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
     },
 
     async deleteNino(id) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        return backendRequest(`./api/ninos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      }
-      requireStaticAuth();
-      const all = readJson(STORAGE_KEYS.ninos, []);
-      const idx = all.findIndex((r) => r.id === id);
-      if (idx === -1) {
-        throw makeHttpError('No se encontró el registro del niño que intenta eliminar.', 404);
-      }
-      const [deleted] = all.splice(idx, 1);
-      writeJson(STORAGE_KEYS.ninos, all);
-
-      return {
-        deleted,
-        stats: computeStats(all),
-        filterOptions: computeFilterOptions(all),
-        message: `El registro de ${deleted.nombre_nino} fue eliminado correctamente.`,
-      };
+      return backendRequest(`/api/ninos/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     async exportExcel(filters = {}) {
-      const mode = await detectMode();
-      if (mode === 'backend') {
-        window.location.href = `./api/ninos/export/excel${buildQuery(filters)}`;
-        return;
+      ensureBackendConfigured();
+      const headers = {};
+      const token = getStoredToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(resolveApiUrl(`/api/ninos/export/excel${buildQuery(filters)}`), {
+        method: 'GET',
+        credentials: 'include',
+        headers,
+      });
+
+      if (res.status === 401) {
+        setStoredToken('');
+        throw makeHttpError('Sesión expirada. Inicie sesión nuevamente para exportar.', 401);
       }
-      exportStaticExcel(filters);
+      if (!res.ok) {
+        let msg = 'No fue posible exportar el archivo Excel desde Google Sheets.';
+        try {
+          const ct = res.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const j = await res.json();
+            if (j && j.error) msg = j.error;
+          }
+        } catch {
+          // ignore
+        }
+        throw makeHttpError(msg, res.status);
+      }
+
+      const blob = await res.blob();
+      const disp = res.headers.get('content-disposition') || '';
+      const fileMatch = /filename="([^"]+)"/.exec(disp);
+      const dateSlug = new Date().toISOString().slice(0, 10);
+      const filename = fileMatch ? fileMatch[1] : `Registro_Navideno_Ninos_${dateSlug}.xlsx`;
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     },
   };
 })();

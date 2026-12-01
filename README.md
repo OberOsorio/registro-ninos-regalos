@@ -2,48 +2,59 @@
 
 > *Una Navidad llena de alegría, ilusión y regalos para nuestros niños.*
 
-🌐 **Página de registro en vivo:** https://oberosorio.github.io/registro-ninos-regalos/
+🌐 **Frontend publicado:** https://oberosorio.github.io/registro-ninos-regalos/
 
-Aplicación web Full Stack moderna, rápida, sencilla y adaptable a celulares, tabletas y computadores, diseñada exclusivamente para registrar a los niños que recibirán regalos durante la celebración de Navidad.
+Aplicación web Full Stack responsive en Node.js + Express conectada directamente a **Google Sheets (`REGISTRO_NAVIDAD`)**, diseñada para registrar niños y controlar la entrega de regalos navideños de manera sencilla, rápida y segura.
 
 ---
 
 ## ✨ Funcionalidades Principales
 
-- **Formulario Público de Registro Sencillo y Completo:**
-  - Tipo de documento (`RC`, `TI`, `NUIP`, `PPT`, `CE`, `PAS`) y Número de documento (numérico de escritura manual).
-  - Nombre completo del niño (texto), Fecha de nacimiento (opcional), Edad (`0` a `12` años) y Sexo (`Niño` / `Niña`).
-  - Departamento (seleccionado por defecto en `Córdoba`) y Municipio dependiente.
-  - Barrio, corregimiento o vereda (campo de texto o lista desplegable configurable).
-  - Nombre del padre, madre o acudiente, Número de contacto y Observaciones (opcional).
-- **Prevención de Errores y Duplicados:**
-  - Validación obligatoria en frontend y backend (no permite registros incompletos).
-  - Detección automática de registros duplicados por documento o por niño + acudiente/teléfono, permitiendo registrar hermanos.
-- **Gestión Privada y Protección de Datos de Menores:**
-  - Los registros enviados son confidenciales y no son visibles públicamente en la página de inscripción.
-  - En el listado privado los documentos se muestran parcialmente enmascarados en pantalla (`RC •••••123`) para proteger la identidad de los menores.
-  - Panel privado separado con acceso restringido para consultar estadísticas (total, 0 a 5 años y 6 a 11 años), buscar, filtrar, editar, eliminar con confirmación, exportar a **Excel (`.xlsx`)** e imprimir el listado.
-  - Seguridad a nivel de fila (**Row Level Security**) en Supabase.
+- **Formulario de Registro 100 % Manual (Sin consulta externa ni autocompletado):**
+  - Tipo y número de documento (diligenciado manualmente, sin peticiones externas).
+  - Nombre completo del niño, Fecha de nacimiento (opcional), Edad (`0` a `12` años) y Sexo (`Niño` / `Niña`).
+  - Departamento (`Córdoba` por defecto), Municipio dependiente y Barrio, corregimiento o vereda (texto o lista desplegable configurable).
+  - Nombre del padre, madre o acudiente, Teléfono, Observaciones (opcional) y autorización de tratamiento de datos (Ley 1581 de 2012).
+  - Prevención de duplicados por documento sin impedir el registro de hermanos.
+- **Panel Administrativo Privado y Control de Entregas:**
+  - Acceso restringido autenticado exclusivamente en el servidor (sesiones firmadas HMAC + límite de intentos de inicio de sesión; sin credenciales de demostración en producción).
+  - **5 Tarjetas Estadísticas en tiempo real desde Google Sheets:** Total de niños registrados, Niños de `0 a 5` años, Niños de `6 a 12` años, Regalos pendientes y Regalos entregados, más **barra de avance de entrega**.
+  - **Control de Entrega de Regalos:** cambio de estado `Pendiente` ↔ `Entregado`, registro automático de fecha/hora, responsable de entrega y confirmación obligatoria antes de modificar una entrega ya registrada.
+  - **Listado completo:** búsqueda por nombre/documento, filtros por edad, sexo, departamento, municipio, barrio/vereda y estado de entrega, orden alfabético (`A → Z`, `Z → A`, edad, recientes), paginación, detalle individual, edición, eliminación con confirmación, impresión y **exportación a Excel (`.xlsx`) respetando todos los filtros aplicados**.
+  - Documentos parcialmente ocultos en pantalla (`RC •••••999`).
 
 ---
 
-## 📊 Fuente Principal de Almacenamiento: Google Sheets (`REGISTRO_NAVIDAD`)
+## 📊 Conexión Central Obligatoria con Google Sheets (`REGISTRO_NAVIDAD`)
 
-El sistema utiliza como fuente principal la hoja de cálculo privada de Google Sheets (`1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q`), pestaña **`REGISTRO_NAVIDAD`**, con las 13 columnas oficiales:
+Hoja de cálculo privada destino: `1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q` — pestaña **`REGISTRO_NAVIDAD`** (**16 columnas**):
 
-`ID_REGISTRO` · `FECHA_REGISTRO` · `TIPO_DOCUMENTO` · `NUMERO_DOCUMENTO` · `NOMBRE_COMPLETO` · `FECHA_NACIMIENTO` · `EDAD` · `SEXO` · `MUNICIPIO` · `BARRIO_CORREGIMIENTO_VEREDA` · `NOMBRE_ACUDIENTE` · `TELEFONO` · `OBSERVACIONES`
+1. `ID_REGISTRO` · 2. `FECHA_REGISTRO` · 3. `TIPO_DOCUMENTO` · 4. `NUMERO_DOCUMENTO` · 5. `NOMBRE_COMPLETO` · 6. `FECHA_NACIMIENTO` · 7. `EDAD` · 8. `SEXO` · 9. `MUNICIPIO` · 10. `BARRIO_CORREGIMIENTO_VEREDA` · 11. `NOMBRE_ACUDIENTE` · 12. `TELEFONO` · 13. `OBSERVACIONES` · 14. `ESTADO_ENTREGA` · 15. `FECHA_ENTREGA` · 16. `RESPONSABLE_ENTREGA`
 
-### Opciones de conexión segura en el backend
-
-1. **Google Apps Script Web App** (recomendado para despliegues propios): use el script incluido en [`google-apps-script/Code.gs`](google-apps-script/Code.gs) con `LockService` y secreto protegido en `Propiedades del script` (guía en [`google-apps-script/README.md`](google-apps-script/README.md)).
-2. **Google Sheets API v4 (Cuenta de Servicio):** configure `GOOGLE_SERVICE_ACCOUNT_EMAIL` y `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` en `.env`.
-3. **OAuth conectado (`gsheets` CLI):** conexión automática en entornos con la integración oficial de Google Sheets autenticada.
-
-> **Seguridad:** La hoja de cálculo debe mantenerse **privada** en Google Drive. Los secretos nunca se exponen en el frontend y únicamente el personal autorizado puede consultar, editar, eliminar o exportar los registros.
+> **Sin `localStorage` como base de datos:** El frontend nunca confirma un registro ni guarda niños en `localStorage`. Toda lectura y escritura pasa exclusivamente por el backend Node.js conectado a Google Sheets.
 
 ---
 
-## 🚀 Instalación y Ejecución Local
+## ☁️ Despliegue en Producción (Backend Node.js + GitHub Pages)
+
+1. **Despliegue el backend Node.js** usando [`render.yaml`](render.yaml) (en Render) o [`Dockerfile`](Dockerfile) (en Railway / Fly.io / Cloud Run).
+2. Configure en el hosting las variables de entorno de [`.env.example`](.env.example):
+   - `NODE_ENV=production`
+   - `CORS_ORIGIN=https://oberosorio.github.io`
+   - `ADMIN_USER`, `ADMIN_PASSWORD` (mínimo 10 caracteres, nunca clave demo) y `SESSION_SECRET` (mínimo 24 caracteres)
+   - `GOOGLE_SHEETS_SPREADSHEET_ID=1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q`
+   - `GOOGLE_SHEETS_TAB_NAME=REGISTRO_NAVIDAD`
+   - `GOOGLE_APPS_SCRIPT_URL` + `GOOGLE_APPS_SCRIPT_SECRET` (usando [`google-apps-script/Code.gs`](google-apps-script/Code.gs)) **o** `GOOGLE_SERVICE_ACCOUNT_EMAIL` + `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`.
+3. En [`docs/js/config.js`](docs/js/config.js), coloque la URL pública HTTPS de su backend desplegado en `API_BASE_URL` y haga `git push`:
+   ```js
+   window.NAVIDAD_CONFIG = Object.freeze({
+     API_BASE_URL: 'https://su-backend.onrender.com',
+   });
+   ```
+
+---
+
+## 🚀 Ejecución Local y Pruebas
 
 Requisitos: **Node.js 22 o superior**.
 
@@ -51,35 +62,5 @@ Requisitos: **Node.js 22 o superior**.
 cp .env.example .env
 npm install
 npm start
-```
-
----
-
-## 🧪 Pruebas Automatizadas
-
-```bash
 npm test
-```
-
----
-
-## 📁 Estructura del Proyecto
-
-```text
-├── docs/                   # Frontend responsive servido por GitHub Pages y por Express
-│   ├── assets/             # Ilustración navideña del encabezado
-│   ├── css/styles.css      # Diseño festivo (rojo, verde, blanco y dorado) + impresión
-│   ├── data/               # Departamentos y municipios de Colombia (DIVIPOLA)
-│   ├── js/                 # Lógica de interfaz, cliente dual (Backend/GitHub Pages) y nieve
-│   ├── index.html          # Aplicación principal
-│   └── robots.txt          # Bloqueo de indexación para privacidad
-├── server/                 # Backend Node.js + Express
-│   ├── db/                 # Repositorios Supabase y SQLite (tabla ninos_navidad)
-│   ├── routes/             # Endpoints REST (auth, niños, ubicaciones, Excel)
-│   ├── auth.js             # Sesiones firmadas HttpOnly y límite de intentos
-│   ├── config.js           # Variables de entorno
-│   ├── validation.js       # Validaciones y llaves anti-duplicado
-│   └── index.js            # Servidor HTTP y cabeceras de seguridad
-├── supabase/schema.sql     # Esquema SQL completo para Supabase con RLS
-└── tests/api.test.js       # Pruebas automatizadas end-to-end
 ```

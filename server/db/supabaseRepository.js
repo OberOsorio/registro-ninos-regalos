@@ -1,9 +1,15 @@
 const { createClient } = require('@supabase/supabase-js');
-const { applyFiltersInMemory } = require('./sqliteRepository');
-const { DuplicateError, NotFoundError } = require('./errors');
+const {
+  applyFiltersInMemory,
+  computeStats,
+  buildFilterOptions,
+  paginateRows,
+  normalizeEstadoEntrega,
+} = require('./sqliteRepository');
+const { DuplicateError, AlreadyDeliveredError, NotFoundError } = require('./errors');
 
 const PUBLIC_COLUMNS =
-  'id, tipo_documento, numero_documento, nombre_nino, fecha_nacimiento, edad, sexo, departamento, municipio, barrio_vereda, nombre_acudiente, telefono, observaciones, autorizacion_datos, fecha_autorizacion, fecha_registro, fecha_actualizacion';
+  'id, tipo_documento, numero_documento, nombre_nino, fecha_nacimiento, edad, sexo, departamento, municipio, barrio_vereda, nombre_acudiente, telefono, observaciones, estado_entrega, fecha_entrega, responsable_entrega, autorizacion_datos, fecha_autorizacion, fecha_registro, fecha_actualizacion';
 
 function formatForDb(payload) {
   return {
@@ -17,6 +23,9 @@ function hydrate(row) {
   return {
     ...row,
     fecha_nacimiento: row.fecha_nacimiento || '',
+    estado_entrega: normalizeEstadoEntrega(row.estado_entrega),
+    fecha_entrega: row.fecha_entrega || '',
+    responsable_entrega: row.responsable_entrega || '',
     autorizacion_datos: Boolean(row.autorizacion_datos),
   };
 }
@@ -29,29 +38,34 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
     },
   });
 
+  async function readAll() {
+    const { data, error } = await supabase
+      .from('ninos_navidad')
+      .select(PUBLIC_COLUMNS)
+      .order('fecha_registro', { ascending: false });
+    if (error) throw new Error(`Error consultando Supabase: ${error.message}`);
+    return (data || []).map(hydrate);
+  }
+
   return {
     provider: 'supabase',
 
     async listNinos(filters = {}) {
-      let query = supabase
-        .from('ninos_navidad')
-        .select(PUBLIC_COLUMNS)
-        .order('fecha_registro', { ascending: false });
+      const all = await readAll();
+      return applyFiltersInMemory(all, filters);
+    },
 
-      if (filters.sexo && filters.sexo.trim()) {
-        query = query.eq('sexo', filters.sexo.trim());
-      }
-      if (filters.departamento && filters.departamento.trim()) {
-        query = query.eq('departamento', filters.departamento.trim());
-      }
-      if (filters.municipio && filters.municipio.trim()) {
-        query = query.eq('municipio', filters.municipio.trim());
-      }
-
-      const { data, error } = await query;
-      if (error) throw new Error(`Error consultando Supabase: ${error.message}`);
-
-      return applyFiltersInMemory((data || []).map(hydrate), filters);
+    async queryDashboard(filters = {}, pagination = {}) {
+      const all = await readAll();
+      const filtered = applyFiltersInMemory(all, filters);
+      const paged = paginateRows(filtered, pagination);
+      return {
+        registros: paged.items,
+        totalFiltrados: filtered.length,
+        pagination: paged.pagination,
+        stats: computeStats(all),
+        filterOptions: buildFilterOptions(all),
+      };
     },
 
     async getNinoById(id) {
@@ -102,15 +116,20 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
 
       const { data, error } = await supabase
         .from('ninos_navidad')
-        .insert([formatForDb(payload)])
+        .insert([
+          formatForDb({
+            ...payload,
+            estado_entrega: 'Pendiente',
+            fecha_entrega: null,
+            responsable_entrega: '',
+          }),
+        ])
         .select(PUBLIC_COLUMNS)
         .single();
 
       if (error) {
         if (error.code === '23505') {
-          throw new DuplicateError(
-            'Ya existe un registro duplicado para este documento o niño.'
-          );
+          throw new DuplicateError('Ya existe un registro duplicado para este documento o niño.');
         }
         throw new Error(`Error guardando niño en Supabase: ${error.message}`);
       }
@@ -180,6 +199,39 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
       return hydrate(data);
     },
 
+    async updateEntrega(id, { estado_entrega, responsable_entrega = '', confirmar_cambio = false }) {
+      const current = await this.getNinoById(id);
+      if (!current) {
+        throw new NotFoundError('No se encontró el registro del niño solicitado.');
+      }
+
+      if (current.estado_entrega === 'Entregado' && !confirmar_cambio) {
+        throw new AlreadyDeliveredError(
+          `El regalo de ${current.nombre_nino} ya fue marcado como entregado. Confirme si desea modificar o revertir la entrega.`,
+          {
+            estado_entrega: current.estado_entrega,
+            fecha_entrega: current.fecha_entrega,
+            responsable_entrega: current.responsable_entrega,
+          }
+        );
+      }
+
+      const nextEstado = normalizeEstadoEntrega(estado_entrega);
+      const { data, error } = await supabase
+        .from('ninos_navidad')
+        .update({
+          estado_entrega: nextEstado,
+          fecha_entrega: nextEstado === 'Entregado' ? new Date().toISOString() : null,
+          responsable_entrega: nextEstado === 'Entregado' ? responsable_entrega : '',
+        })
+        .eq('id', id)
+        .select(PUBLIC_COLUMNS)
+        .single();
+
+      if (error) throw new Error(`Error actualizando entrega en Supabase: ${error.message}`);
+      return hydrate(data);
+    },
+
     async deleteNino(id) {
       const current = await this.getNinoById(id);
       if (!current) {
@@ -192,46 +244,11 @@ function createSupabaseRepository(supabaseUrl, supabaseServiceRoleKey) {
     },
 
     async getStats() {
-      const { data, error } = await supabase.from('ninos_navidad').select('edad');
-      if (error) throw new Error(`Error calculando estadísticas en Supabase: ${error.message}`);
-
-      const rows = data || [];
-      let de0a5 = 0;
-      let de6a11 = 0;
-      let de12 = 0;
-
-      for (const row of rows) {
-        if (row.edad >= 0 && row.edad <= 5) de0a5 += 1;
-        else if (row.edad >= 6 && row.edad <= 11) de6a11 += 1;
-        else if (row.edad === 12) de12 += 1;
-      }
-
-      return {
-        total: rows.length,
-        de0a5,
-        de6a11,
-        de12,
-      };
+      return computeStats(await readAll());
     },
 
     async getFilterOptions() {
-      const { data, error } = await supabase
-        .from('ninos_navidad')
-        .select('departamento, municipio, barrio_vereda');
-      if (error) throw new Error(`Error consultando ubicaciones registradas: ${error.message}`);
-
-      const rows = data || [];
-      return {
-        departamentos: [...new Set(rows.map((r) => r.departamento))].sort((a, b) =>
-          a.localeCompare(b, 'es')
-        ),
-        municipios: [...new Set(rows.map((r) => r.municipio))].sort((a, b) =>
-          a.localeCompare(b, 'es')
-        ),
-        barrios: [...new Set(rows.map((r) => r.barrio_vereda))].sort((a, b) =>
-          a.localeCompare(b, 'es')
-        ),
-      };
+      return buildFilterOptions(await readAll());
     },
 
     async listBarrios({ departamento = '', municipio = '' } = {}) {

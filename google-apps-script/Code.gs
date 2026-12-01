@@ -14,7 +14,7 @@
  * 4. Implemente como Aplicación web:
  *    - Ejecutar como: Yo (propietario de la hoja).
  *    - Quién tiene acceso: Cualquier usuario (el acceso real está protegido por API_SECRET).
- * 5. Copie la URL de la aplicación web en `GOOGLE_APPS_SCRIPT_URL` de su `.env`.
+ * 5. Copie la URL de la aplicación web en `GOOGLE_APPS_SCRIPT_URL` de su backend Node.js.
  */
 
 const SPREADSHEET_ID = '1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q';
@@ -34,14 +34,15 @@ const HEADERS = [
   'NOMBRE_ACUDIENTE',
   'TELEFONO',
   'OBSERVACIONES',
+  'ESTADO_ENTREGA',
+  'FECHA_ENTREGA',
+  'RESPONSABLE_ENTREGA',
 ];
 
 const TIPOS_DOC_VALIDOS = ['RC', 'TI', 'NUIP', 'PPT', 'CE', 'PAS'];
 const SEXOS_VALIDOS = ['Niño', 'Niña'];
+const ESTADOS_ENTREGA_VALIDOS = ['Pendiente', 'Entregado'];
 
-/**
- * Normaliza textos (sin tildes, minúsculas, espacios colapsados) para evitar duplicados.
- */
 function normalizar_(valor) {
   return String(valor || '')
     .normalize('NFD')
@@ -62,15 +63,16 @@ function limpiarDigitos_(valor) {
   return String(valor || '').replace(/\D+/g, '');
 }
 
+function normalizarEstadoEntrega_(valor) {
+  return normalizar_(valor) === 'entregado' ? 'Entregado' : 'Pendiente';
+}
+
 function jsonResponse_(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(
     ContentService.MimeType.JSON
   );
 }
 
-/**
- * Verifica el secreto compartido almacenado únicamente en Script Properties.
- */
 function verificarAutorizacion_(body) {
   const expected = PropertiesService.getScriptProperties().getProperty('API_SECRET');
   if (!expected || expected.length < 12) {
@@ -87,7 +89,7 @@ function verificarAutorizacion_(body) {
 }
 
 /**
- * Obtiene la pestaña REGISTRO_NAVIDAD o la crea respetando datos existentes.
+ * Obtiene la pestaña REGISTRO_NAVIDAD o la crea/actualiza respetando todos los datos existentes.
  */
 function obtenerHojaRegistro_() {
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -105,7 +107,6 @@ function obtenerHojaRegistro_() {
     return sheet;
   }
 
-  // Si la hoja existe y está totalmente vacía, escribir encabezados sin borrar nada
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(HEADERS);
     sheet.getRange(1, 1, 1, HEADERS.length)
@@ -114,6 +115,17 @@ function obtenerHojaRegistro_() {
       .setFontWeight('bold')
       .setHorizontalAlignment('center');
     sheet.setFrozenRows(1);
+    return sheet;
+  }
+
+  // Si la hoja tiene las 13 columnas anteriores, agrega las 3 columnas de entrega al final sin borrar datos
+  const currentHeaders = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!currentHeaders[13] || !currentHeaders[14] || !currentHeaders[15]) {
+    sheet.getRange(1, 14, 1, 3).setValues([HEADERS.slice(13)])
+      .setBackground('#14532D')
+      .setFontColor('#FFFFFF')
+      .setFontWeight('bold')
+      .setHorizontalAlignment('center');
   }
 
   return sheet;
@@ -135,6 +147,9 @@ function filaAObjeto_(row, rowNumber) {
     nombre_acudiente: String(row[10] || '').trim(),
     telefono: limpiarDigitos_(row[11]),
     observaciones: String(row[12] || '').trim(),
+    estado_entrega: normalizarEstadoEntrega_(row[13]),
+    fecha_entrega: String(row[14] || '').trim(),
+    responsable_entrega: String(row[15] || '').trim(),
   };
 }
 
@@ -187,6 +202,9 @@ function validarRegistro_(raw) {
   }
   if (!/^[0-9]{7,15}$/.test(telefono)) {
     return { ok: false, error: 'Teléfono inválido (7 a 15 dígitos).' };
+  }
+  if (raw.autorizacion_datos !== true) {
+    return { ok: false, error: 'Se requiere confirmación de autorización de tratamiento de datos.' };
   }
 
   return {
@@ -241,15 +259,50 @@ function buscarDuplicado_(registros, data, excludeId) {
 
 function calcularEstadisticas_(registros) {
   let de0a5 = 0;
-  let de6a11 = 0;
-  let de12 = 0;
+  let de6a12 = 0;
+  let pendientes = 0;
+  let entregados = 0;
   for (let i = 0; i < registros.length; i++) {
     const e = registros[i].edad;
     if (e >= 0 && e <= 5) de0a5++;
-    else if (e >= 6 && e <= 11) de6a11++;
-    else if (e === 12) de12++;
+    else if (e >= 6 && e <= 12) de6a12++;
+
+    if (normalizarEstadoEntrega_(registros[i].estado_entrega) === 'Entregado') {
+      entregados++;
+    } else {
+      pendientes++;
+    }
   }
-  return { total: registros.length, de0a5: de0a5, de6a11: de6a11, de12: de12 };
+  const total = registros.length;
+  return {
+    total: total,
+    de0a5: de0a5,
+    de6a12: de6a12,
+    pendientes: pendientes,
+    entregados: entregados,
+    porcentajeEntregados: total > 0 ? Math.round((entregados / total) * 100) : 0,
+  };
+}
+
+function construirFila_(r) {
+  return [
+    r.id,
+    r.fecha_registro,
+    r.tipo_documento,
+    "'" + r.numero_documento,
+    r.nombre_nino,
+    r.fecha_nacimiento ? "'" + r.fecha_nacimiento : '',
+    r.edad,
+    r.sexo,
+    r.municipio,
+    r.barrio_vereda,
+    r.nombre_acudiente,
+    "'" + r.telefono,
+    r.observaciones || '',
+    normalizarEstadoEntrega_(r.estado_entrega),
+    r.fecha_entrega ? "'" + r.fecha_entrega : '',
+    r.responsable_entrega || '',
+  ];
 }
 
 /**
@@ -303,33 +356,23 @@ function doPost(e) {
         return jsonResponse_({ ok: false, status: 409, error: dupMsg });
       }
 
-      const id = Utilities.getUuid();
-      const fechaRegistro = new Date().toISOString();
-      const d = val.data;
+      const record = Object.assign(
+        {
+          id: Utilities.getUuid(),
+          fecha_registro: new Date().toISOString(),
+          estado_entrega: 'Pendiente',
+          fecha_entrega: '',
+          responsable_entrega: '',
+        },
+        val.data
+      );
 
-      // Prefijo ' en campos numéricos de texto para conservar formato exacto sin notación científica
-      sheet.appendRow([
-        id,
-        fechaRegistro,
-        d.tipo_documento,
-        "'" + d.numero_documento,
-        d.nombre_nino,
-        d.fecha_nacimiento ? "'" + d.fecha_nacimiento : '',
-        d.edad,
-        d.sexo,
-        d.municipio,
-        d.barrio_vereda,
-        d.nombre_acudiente,
-        "'" + d.telefono,
-        d.observaciones,
-      ]);
-
-      const record = Object.assign({ id: id, fecha_registro: fechaRegistro }, d);
+      sheet.appendRow(construirFila_(record));
       return jsonResponse_({
         ok: true,
         status: 201,
         record: record,
-        message: '¡' + d.nombre_nino + ' ha sido registrado correctamente para recibir su regalo navideño!',
+        message: '¡' + record.nombre_nino + ' ha sido registrado correctamente para recibir su regalo navideño!',
       });
     }
 
@@ -361,31 +404,80 @@ function doPost(e) {
         return jsonResponse_({ ok: false, status: 409, error: dupMsg });
       }
 
-      const d = val.data;
-      sheet.getRange(existing.rowNumber, 1, 1, HEADERS.length).setValues([
-        [
-          existing.id,
-          existing.fecha_registro,
-          d.tipo_documento,
-          "'" + d.numero_documento,
-          d.nombre_nino,
-          d.fecha_nacimiento ? "'" + d.fecha_nacimiento : '',
-          d.edad,
-          d.sexo,
-          d.municipio,
-          d.barrio_vereda,
-          d.nombre_acudiente,
-          "'" + d.telefono,
-          d.observaciones,
-        ],
-      ]);
+      const updated = Object.assign(
+        {
+          id: existing.id,
+          fecha_registro: existing.fecha_registro,
+          estado_entrega: existing.estado_entrega,
+          fecha_entrega: existing.fecha_entrega,
+          responsable_entrega: existing.responsable_entrega,
+        },
+        val.data
+      );
 
-      const updated = Object.assign({ id: existing.id, fecha_registro: existing.fecha_registro }, d);
+      sheet.getRange(existing.rowNumber, 1, 1, HEADERS.length).setValues([construirFila_(updated)]);
       return jsonResponse_({
         ok: true,
         status: 200,
         record: updated,
-        message: 'Los datos de ' + d.nombre_nino + ' fueron actualizados correctamente.',
+        message: 'Los datos de ' + updated.nombre_nino + ' fueron actualizados correctamente.',
+      });
+    }
+
+    if (action === 'deliver') {
+      const id = String(body.id || '').trim();
+      const estado = limpiarTexto_(body.estado_entrega);
+      const responsable = limpiarTexto_(body.responsable_entrega).slice(0, 120);
+      const confirmarCambio = body.confirmar_cambio === true;
+
+      if (!id) {
+        return jsonResponse_({ ok: false, status: 400, error: 'ID de registro requerido.' });
+      }
+      if (ESTADOS_ENTREGA_VALIDOS.indexOf(estado) === -1) {
+        return jsonResponse_({ ok: false, status: 400, error: 'Estado de entrega inválido.' });
+      }
+      if (estado === 'Entregado' && responsable.length < 2) {
+        return jsonResponse_({ ok: false, status: 400, error: 'Responsable de entrega obligatorio.' });
+      }
+
+      const registros = leerRegistros_(sheet);
+      let existing = null;
+      for (let i = 0; i < registros.length; i++) {
+        if (registros[i].id === id) {
+          existing = registros[i];
+          break;
+        }
+      }
+      if (!existing) {
+        return jsonResponse_({ ok: false, status: 404, error: 'Registro no encontrado.' });
+      }
+
+      if (existing.estado_entrega === 'Entregado' && !confirmarCambio) {
+        return jsonResponse_({
+          ok: false,
+          status: 409,
+          code: 'ALREADY_DELIVERED',
+          error: 'El regalo de ' + existing.nombre_nino + ' ya fue marcado como entregado. Confirme si desea modificar o revertir la entrega.',
+          existingEntrega: {
+            estado_entrega: existing.estado_entrega,
+            fecha_entrega: existing.fecha_entrega,
+            responsable_entrega: existing.responsable_entrega,
+          },
+        });
+      }
+
+      const updated = Object.assign({}, existing, {
+        estado_entrega: estado,
+        fecha_entrega: estado === 'Entregado' ? new Date().toISOString() : '',
+        responsable_entrega: estado === 'Entregado' ? responsable : '',
+      });
+
+      sheet.getRange(existing.rowNumber, 1, 1, HEADERS.length).setValues([construirFila_(updated)]);
+      return jsonResponse_({
+        ok: true,
+        status: 200,
+        record: updated,
+        message: 'Estado de entrega actualizado correctamente.',
       });
     }
 

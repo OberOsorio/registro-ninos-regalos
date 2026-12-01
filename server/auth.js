@@ -3,12 +3,12 @@ const config = require('./config');
 
 const COOKIE_NAME = 'rnav_session';
 
-// Simple in-memory rate limiting per IP to prevent brute-force login attempts
+// Límite de intentos de inicio de sesión por IP contra fuerza bruta
 const loginAttempts = new Map();
 const MAX_ATTEMPTS = 8;
 const WINDOW_MS = 1000 * 60 * 10; // 10 minutos
 
-// Pre-hash configured password using scrypt with a per-process salt for safe verification
+// Hash en memoria con scrypt + sal aleatoria por proceso
 const passwordSalt = crypto.randomBytes(16).toString('hex');
 const adminPasswordHash = crypto.scryptSync(config.adminPassword, passwordSalt, 32);
 
@@ -79,13 +79,35 @@ function parseCookies(cookieHeader = '') {
   return cookies;
 }
 
-function getSessionFromRequest(req) {
-  const cookies = parseCookies(req.headers.cookie);
-  const token = cookies[COOKIE_NAME];
-  return verifyToken(token);
+function getBearerToken(req) {
+  const auth = req.headers.authorization || '';
+  if (typeof auth !== 'string') return '';
+  const match = /^Bearer\s+([A-Za-z0-9._-]+)$/.exec(auth.trim());
+  return match ? match[1] : '';
 }
 
-function setSessionCookie(res, username) {
+function getSessionFromRequest(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[COOKIE_NAME];
+  if (cookieToken) {
+    const fromCookie = verifyToken(cookieToken);
+    if (fromCookie) return fromCookie;
+  }
+
+  const bearerToken = getBearerToken(req);
+  if (bearerToken) {
+    return verifyToken(bearerToken);
+  }
+
+  return null;
+}
+
+function isCrossOriginHttpsRequest(req) {
+  const origin = req && req.headers && req.headers.origin;
+  return Boolean(origin && origin.startsWith('https://'));
+}
+
+function setSessionCookie(res, username, req = null) {
   const payload = {
     user: username,
     role: 'coordinador',
@@ -94,29 +116,31 @@ function setSessionCookie(res, username) {
   };
   const token = signPayload(payload);
   const maxAgeSec = Math.floor(config.sessionTtlMs / 1000);
+  const crossSite = isCrossOriginHttpsRequest(req);
   const attrs = [
     `${COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
+    crossSite ? 'SameSite=None' : 'SameSite=Lax',
     `Max-Age=${maxAgeSec}`,
   ];
-  if (config.isProduction) {
+  if (config.isProduction || crossSite) {
     attrs.push('Secure');
   }
   res.setHeader('Set-Cookie', attrs.join('; '));
-  return payload;
+  return { payload, token };
 }
 
-function clearSessionCookie(res) {
+function clearSessionCookie(res, req = null) {
+  const crossSite = isCrossOriginHttpsRequest(req);
   const attrs = [
     `${COOKIE_NAME}=`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
+    crossSite ? 'SameSite=None' : 'SameSite=Lax',
     'Max-Age=0',
   ];
-  if (config.isProduction) {
+  if (config.isProduction || crossSite) {
     attrs.push('Secure');
   }
   res.setHeader('Set-Cookie', attrs.join('; '));

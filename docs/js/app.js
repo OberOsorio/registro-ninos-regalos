@@ -1,39 +1,60 @@
 (function () {
   const api = window.NavidadAPI;
 
-  // Estado central de la aplicación
   const state = {
-    authenticated: false,
-    user: null,
-    provider: 'sqlite',
-    ubicaciones: [], // [{ departamento, municipios }]
-    barriosConfig: [], // Barrios configurados aplicables al depto/muni actual
-    allBarriosConfig: [], // Todos los barrios configurados para el modal
+    session: null,
+    ubicaciones: [],
+    barriosConfig: [],
     useBarrioDropdown: false,
     registros: [],
-    stats: { total: 0, de0a5: 0, de6a11: 0, de12a17: 0 },
-    filterOptions: { departamentos: [], municipios: [], barrios: [] },
+    stats: {
+      total: 0,
+      de0a5: 0,
+      de6a12: 0,
+      pendientes: 0,
+      entregados: 0,
+      porcentajeEntregados: 0,
+    },
+    filterOptions: {
+      departamentos: [],
+      municipios: [],
+      municipiosPorDepartamento: {},
+      barrios: [],
+    },
     filters: {
       search: '',
       edad: '',
       sexo: '',
       departamento: '',
+      municipio: '',
       barrio_vereda: '',
+      estado_entrega: '',
+      sort: 'recientes',
+    },
+    pagination: {
+      page: 1,
+      pageSize: 15,
+      totalItems: 0,
+      totalPages: 1,
     },
     editingId: null,
-    pendingDeleteRecord: null,
+    deletingRecord: null,
+    detailRecord: null,
+    detailShowFullDoc: false,
+    entregaRecord: null,
     privacyMode: false,
   };
 
-  // Referencias al DOM
   const els = {
-    authView: document.getElementById('auth-view'),
-    appView: document.getElementById('app-view'),
+    // Topbar y vistas
     dbProviderText: document.getElementById('db-provider-text'),
     btnToggleSnow: document.getElementById('btn-toggle-snow'),
     btnTogglePrivacy: document.getElementById('btn-toggle-privacy'),
     privacyBtnLabel: document.getElementById('privacy-btn-label'),
     btnLogout: document.getElementById('btn-logout'),
+    adminServiceAlert: document.getElementById('admin-service-alert'),
+    authView: document.getElementById('auth-view'),
+    appView: document.getElementById('app-view'),
 
     // Login
     loginForm: document.getElementById('login-form'),
@@ -42,16 +63,23 @@
     btnTogglePass: document.getElementById('btn-toggle-pass'),
     loginError: document.getElementById('login-error'),
     btnLoginSubmit: document.getElementById('btn-login-submit'),
-    devCredentialsHint: document.getElementById('dev-credentials-hint'),
 
-    // Estadísticas
+    // 5 Estadísticas + Progreso de entrega
     statTotal: document.getElementById('stat-total'),
     statTotalMeta: document.getElementById('stat-total-meta'),
     stat0a5: document.getElementById('stat-0-5'),
     stat0a5Meta: document.getElementById('stat-0-5-meta'),
-    stat6a11: document.getElementById('stat-6-11'),
-    stat6a11Meta: document.getElementById('stat-6-11-meta'),
+    stat6a12: document.getElementById('stat-6-12'),
+    stat6a12Meta: document.getElementById('stat-6-12-meta'),
+    statPendientes: document.getElementById('stat-pendientes'),
+    statPendientesMeta: document.getElementById('stat-pendientes-meta'),
+    statEntregados: document.getElementById('stat-entregados'),
+    statEntregadosMeta: document.getElementById('stat-entregados-meta'),
     statCards: document.querySelectorAll('.stat-card'),
+    progressPercentage: document.getElementById('progress-percentage'),
+    progressTrack: document.getElementById('progress-track'),
+    progressBarFill: document.getElementById('progress-bar-fill'),
+    progressSummary: document.getElementById('progress-summary'),
 
     // Formulario
     registroSection: document.getElementById('registro-section'),
@@ -62,6 +90,8 @@
     btnCancelEdit: document.getElementById('btn-cancel-edit'),
     formAlert: document.getElementById('form-alert'),
 
+    consentRow: document.getElementById('consent-row'),
+    autorizacionDatos: document.getElementById('autorizacion_datos'),
     tipoDocumento: document.getElementById('tipo_documento'),
     numeroDocumento: document.getElementById('numero_documento'),
     nombreNino: document.getElementById('nombre_nino'),
@@ -84,7 +114,7 @@
     btnLimpiarForm: document.getElementById('btn-limpiar-form'),
     btnConsultarRegistrados: document.getElementById('btn-consultar-registrados'),
 
-    // Listado y filtros
+    // Listado, filtros y paginación
     listadoSection: document.getElementById('listado-section'),
     listadoCounter: document.getElementById('listado-counter'),
     btnExportExcel: document.getElementById('btn-export-excel'),
@@ -93,8 +123,11 @@
     filterEdad: document.getElementById('filter-edad'),
     filterEdadExact: document.getElementById('filter-edad-exact'),
     filterSexo: document.getElementById('filter-sexo'),
+    filterEntrega: document.getElementById('filter-entrega'),
     filterDepartamento: document.getElementById('filter-departamento'),
+    filterMunicipio: document.getElementById('filter-municipio'),
     filterUbicacion: document.getElementById('filter-ubicacion'),
+    filterOrden: document.getElementById('filter-orden'),
     btnClearFilters: document.getElementById('btn-clear-filters'),
     ninosTbody: document.getElementById('ninos-tbody'),
     ninosTable: document.getElementById('ninos-table'),
@@ -103,6 +136,41 @@
     emptyDesc: document.getElementById('empty-desc'),
     btnEmptyResetFilters: document.getElementById('btn-empty-reset-filters'),
     printMeta: document.getElementById('print-meta'),
+
+    paginationBar: document.getElementById('pagination-bar'),
+    paginationInfo: document.getElementById('pagination-info'),
+    pageSizeSelect: document.getElementById('page-size-select'),
+    btnPagePrev: document.getElementById('btn-page-prev'),
+    paginationPages: document.getElementById('pagination-pages'),
+    btnPageNext: document.getElementById('btn-page-next'),
+
+    // Modal detalle individual
+    detailModal: document.getElementById('detail-modal'),
+    detailModalTitle: document.getElementById('detail-modal-title'),
+    detailModalSubtitle: document.getElementById('detail-modal-subtitle'),
+    detailModalBody: document.getElementById('detail-modal-body'),
+    btnDetailClose: document.getElementById('btn-detail-close'),
+    btnDetailToggleDoc: document.getElementById('btn-detail-toggle-doc'),
+    btnDetailEntrega: document.getElementById('btn-detail-entrega'),
+    btnDetailEdit: document.getElementById('btn-detail-edit'),
+
+    // Modal control de entrega
+    entregaModal: document.getElementById('entrega-modal'),
+    entregaModalTitle: document.getElementById('entrega-modal-title'),
+    entregaModalDesc: document.getElementById('entrega-modal-desc'),
+    entregaSummaryBox: document.getElementById('entrega-summary-box'),
+    entregaAlreadyWarning: document.getElementById('entrega-already-warning'),
+    entregaForm: document.getElementById('entrega-form'),
+    entregaEstado: document.getElementById('entrega-estado'),
+    entregaResponsableGroup: document.getElementById('entrega-responsable-group'),
+    entregaResponsable: document.getElementById('entrega-responsable'),
+    errEntregaResponsable: document.getElementById('err-entrega-responsable'),
+    entregaConfirmWrapper: document.getElementById('entrega-confirm-wrapper'),
+    entregaConfirmChange: document.getElementById('entrega-confirm-change'),
+    entregaError: document.getElementById('entrega-error'),
+    btnEntregaClose: document.getElementById('btn-entrega-close'),
+    btnEntregaCancel: document.getElementById('btn-entrega-cancel'),
+    btnEntregaConfirm: document.getElementById('btn-entrega-confirm'),
 
     // Modal eliminar
     deleteModal: document.getElementById('delete-modal'),
@@ -153,7 +221,7 @@
       toast.style.transform = 'translateY(8px)';
       toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
       setTimeout(() => toast.remove(), 260);
-    }, 3600);
+    }, 4000);
   }
 
   function formatDate(isoString) {
@@ -162,6 +230,16 @@
     if (Number.isNaN(d.getTime())) return String(isoString);
     return new Intl.DateTimeFormat('es-CO', {
       dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(d);
+  }
+
+  function formatShortDate(isoString) {
+    if (!isoString) return '';
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return String(isoString);
+    return new Intl.DateTimeFormat('es-CO', {
+      dateStyle: 'short',
       timeStyle: 'short',
     }).format(d);
   }
@@ -190,7 +268,6 @@
   }
 
   function populateAgeSelects() {
-    // Formulario y filtro: 0 hasta 12 años
     els.edad.innerHTML = '<option value="">Seleccione la edad...</option>';
     els.filterEdadExact.innerHTML = '';
 
@@ -257,10 +334,7 @@
   // Barrio, corregimiento o vereda (texto o lista desplegable configurable)
   // ==========================================================================
   function getBarrioValue() {
-    if (state.useBarrioDropdown) {
-      return els.barrioSelect.value.trim();
-    }
-    return els.barrioInput.value.trim();
+    return state.useBarrioDropdown ? els.barrioSelect.value.trim() : els.barrioInput.value.trim();
   }
 
   function setBarrioMode(useDropdown, valueToSet = '') {
@@ -282,7 +356,6 @@
       els.barrioSelect.classList.remove('hidden');
       els.barrioSelect.required = true;
       els.barrioLabel.setAttribute('for', 'barrio_vereda_select');
-
       renderBarrioDropdownOptions(valueToSet);
     } else {
       els.barrioSelect.classList.add('hidden');
@@ -290,7 +363,6 @@
       els.barrioInput.classList.remove('hidden');
       els.barrioInput.required = true;
       els.barrioLabel.setAttribute('for', 'barrio_vereda_input');
-
       if (valueToSet !== undefined && valueToSet !== null) {
         els.barrioInput.value = valueToSet;
       }
@@ -298,7 +370,8 @@
   }
 
   function renderBarrioDropdownOptions(selectedValue = '') {
-    els.barrioSelect.innerHTML = '<option value="">Seleccione barrio, corregimiento o vereda...</option>';
+    els.barrioSelect.innerHTML =
+      '<option value="">Seleccione barrio, corregimiento o vereda...</option>';
 
     const names = state.barriosConfig.map((b) => b.nombre);
     for (const nombre of names) {
@@ -316,17 +389,20 @@
     if (selectedValue && names.includes(selectedValue)) {
       els.barrioSelect.value = selectedValue;
     } else if (selectedValue) {
-      // Si el valor editado no está en la lista predeterminada, cambiar a modo texto
       setBarrioMode(false, selectedValue);
     }
   }
 
+  let barriosSeq = 0;
+
   async function refreshApplicableBarrios(preserveValue = '') {
+    const seq = ++barriosSeq;
     try {
       const { barrios } = await api.listBarrios({
         departamento: els.departamento.value,
         municipio: els.municipio.value,
       });
+      if (seq !== barriosSeq) return;
       state.barriosConfig = barrios || [];
 
       if (state.barriosConfig.length > 0) {
@@ -337,8 +413,10 @@
       } else {
         setBarrioMode(false, preserveValue || els.barrioInput.value);
       }
-    } catch (err) {
-      console.error('Error cargando barrios configurables:', err);
+    } catch {
+      if (seq !== barriosSeq) return;
+      state.barriosConfig = [];
+      setBarrioMode(false, preserveValue || els.barrioInput.value);
     }
   }
 
@@ -346,7 +424,7 @@
   // Validación del formulario
   // ==========================================================================
   function clearFormErrors() {
-    const fieldIds = [
+    [
       'tipo_documento',
       'numero_documento',
       'nombre_nino',
@@ -359,13 +437,14 @@
       'nombre_acudiente',
       'telefono',
       'observaciones',
-    ];
-    fieldIds.forEach((id) => {
+      'autorizacion_datos',
+    ].forEach((id) => {
       const errEl = document.getElementById(`err-${id}`);
       if (errEl) errEl.textContent = '';
     });
 
     [
+      els.consentRow,
       els.tipoDocumento,
       els.numeroDocumento,
       els.nombreNino,
@@ -399,6 +478,7 @@
       nombre_acudiente: els.nombreAcudiente,
       telefono: els.telefono,
       observaciones: els.observaciones,
+      autorizacion_datos: els.consentRow,
     };
 
     let firstInvalid = null;
@@ -408,13 +488,13 @@
       const inputEl = controlMap[field];
       if (inputEl) {
         inputEl.classList.add('is-invalid');
-        if (!firstInvalid) firstInvalid = inputEl;
+        if (!firstInvalid) {
+          firstInvalid = field === 'autorizacion_datos' ? els.autorizacionDatos : inputEl;
+        }
       }
     });
 
-    if (firstInvalid) {
-      firstInvalid.focus();
-    }
+    if (firstInvalid) firstInvalid.focus();
   }
 
   function collectAndValidateForm() {
@@ -439,17 +519,14 @@
       nombre_acudiente: els.nombreAcudiente.value.trim(),
       telefono: els.telefono.value.replace(/\D+/g, ''),
       observaciones: els.observaciones.value.trim(),
+      autorizacion_datos: Boolean(els.autorizacionDatos.checked),
     };
 
-    if (!payload.tipo_documento) {
-      errors.tipo_documento = 'Seleccione el tipo de documento.';
-    }
+    if (!payload.tipo_documento) errors.tipo_documento = 'Seleccione el tipo de documento.';
     if (!/^[0-9]{5,15}$/.test(payload.numero_documento)) {
       errors.numero_documento = 'Ingrese un número de documento numérico válido (5 a 15 dígitos).';
     }
-    if (payload.nombre_nino.length < 2) {
-      errors.nombre_nino = 'Ingrese el nombre completo del niño.';
-    }
+    if (payload.nombre_nino.length < 2) errors.nombre_nino = 'Ingrese el nombre completo del niño.';
     if (
       payload.edad === '' ||
       !Number.isInteger(payload.edad) ||
@@ -458,15 +535,9 @@
     ) {
       errors.edad = 'La edad permitida para el registro es de 0 a 12 años.';
     }
-    if (!['Niño', 'Niña'].includes(payload.sexo)) {
-      errors.sexo = 'Seleccione si es Niño o Niña.';
-    }
-    if (!payload.departamento) {
-      errors.departamento = 'Seleccione el departamento.';
-    }
-    if (!payload.municipio) {
-      errors.municipio = 'Seleccione el municipio.';
-    }
+    if (!['Niño', 'Niña'].includes(payload.sexo)) errors.sexo = 'Seleccione si es Niño o Niña.';
+    if (!payload.departamento) errors.departamento = 'Seleccione el departamento.';
+    if (!payload.municipio) errors.municipio = 'Seleccione el municipio.';
     if (!payload.barrio_vereda || payload.barrio_vereda === '__OTRO__' || payload.barrio_vereda.length < 2) {
       errors.barrio_vereda = 'Ingrese o seleccione el barrio, corregimiento o vereda.';
     }
@@ -475,6 +546,9 @@
     }
     if (!/^[0-9]{7,15}$/.test(payload.telefono)) {
       errors.telefono = 'Ingrese un número de contacto válido (solo dígitos, entre 7 y 15 números).';
+    }
+    if (!payload.autorizacion_datos) {
+      errors.autorizacion_datos = 'Confirme la autorización de tratamiento de datos del acudiente.';
     }
 
     return { payload, errors, isValid: Object.keys(errors).length === 0 };
@@ -504,6 +578,7 @@
     state.editingId = record.id;
     els.editingId.value = record.id;
 
+    els.autorizacionDatos.checked = true;
     els.tipoDocumento.value = record.tipo_documento || '';
     els.numeroDocumento.value = record.numero_documento || '';
     els.nombreNino.value = record.nombre_nino;
@@ -534,98 +609,166 @@
   }
 
   // ==========================================================================
-  // Renderizado de Estadísticas y Tabla
+  // Renderizado de 5 Estadísticas, Avance de Entrega, Filtros, Tabla y Paginación
   // ==========================================================================
   function renderStats(stats) {
-    state.stats = stats || { total: 0, de0a5: 0, de6a11: 0, de12: 0 };
-    const { total, de0a5, de6a11 } = state.stats;
-    const de12 = Number(state.stats.de12 ?? state.stats.de12a17 ?? 0);
+    const s = stats || {
+      total: 0,
+      de0a5: 0,
+      de6a12: 0,
+      pendientes: 0,
+      entregados: 0,
+      porcentajeEntregados: 0,
+    };
+    state.stats = s;
+
+    const total = Number(s.total) || 0;
+    const de0a5 = Number(s.de0a5) || 0;
+    const de6a12 = Number(s.de6a12) || 0;
+    const pendientes = Number(s.pendientes) || 0;
+    const entregados = Number(s.entregados) || 0;
+    const pct0a5 = total > 0 ? Math.round((de0a5 / total) * 100) : 0;
+    const pct6a12 = total > 0 ? Math.round((de6a12 / total) * 100) : 0;
+    const pctEntregados = total > 0 ? Math.round((entregados / total) * 100) : 0;
+    const pctPendientes = total > 0 ? 100 - pctEntregados : 0;
 
     els.statTotal.textContent = String(total);
+    els.statTotalMeta.textContent = total === 1 ? '1 niño en Google Sheets' : 'Listos para Navidad';
+
     els.stat0a5.textContent = String(de0a5);
-    els.stat6a11.textContent = String(de6a11);
+    els.stat0a5Meta.textContent = `Primera infancia · ${pct0a5}%`;
 
-    const pct0a5 = total > 0 ? Math.round((de0a5 / total) * 100) : 0;
-    const pct6a11 = total > 0 ? Math.round((de6a11 / total) * 100) : 0;
+    els.stat6a12.textContent = String(de6a12);
+    els.stat6a12Meta.textContent = `Infancia escolar · ${pct6a12}%`;
 
-    els.statTotalMeta.textContent =
-      de12 > 0
-        ? `Incluye ${de12} ${de12 === 1 ? 'niño' : 'niños'} de 12 años`
-        : 'Listos para su regalo navideño';
-    els.stat0a5Meta.textContent = `Primera infancia · ${pct0a5}% del total`;
-    els.stat6a11Meta.textContent = `Infancia escolar · ${pct6a11}% del total`;
+    els.statPendientes.textContent = String(pendientes);
+    els.statPendientesMeta.textContent = `${pctPendientes}% por entregar`;
+
+    els.statEntregados.textContent = String(entregados);
+    els.statEntregadosMeta.textContent = `${pctEntregados}% completado`;
+
+    // Barra de avance de entrega
+    els.progressPercentage.textContent = `${pctEntregados}%`;
+    els.progressBarFill.style.width = `${pctEntregados}%`;
+    els.progressTrack.setAttribute('aria-valuenow', String(pctEntregados));
+    els.progressSummary.textContent =
+      `${entregados} de ${total} ${total === 1 ? 'regalo entregado' : 'regalos entregados'} · ` +
+      `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'}`;
   }
 
-  function renderFilterOptions(options = {}) {
-    state.filterOptions = {
-      departamentos: options.departamentos || [],
-      municipios: options.municipios || [],
-      barrios: options.barrios || [],
+  function renderFilterOptions(options) {
+    state.filterOptions = options || {
+      departamentos: [],
+      municipios: [],
+      municipiosPorDepartamento: {},
+      barrios: [],
     };
 
-    const currentDepto = els.filterDepartamento.value;
+    const currentDepto = state.filters.departamento;
+    const currentMuni = state.filters.municipio;
+    const currentBarrio = state.filters.barrio_vereda;
+
+    // Departamentos
     els.filterDepartamento.innerHTML = '<option value="">Departamento: Todos</option>';
-    for (const d of state.filterOptions.departamentos) {
+    for (const d of state.filterOptions.departamentos || []) {
       const opt = document.createElement('option');
       opt.value = d;
       opt.textContent = d;
       els.filterDepartamento.appendChild(opt);
     }
-    if (state.filterOptions.departamentos.includes(currentDepto)) {
+    if (currentDepto && (state.filterOptions.departamentos || []).includes(currentDepto)) {
       els.filterDepartamento.value = currentDepto;
     }
 
-    const currentBarrio = els.filterUbicacion.value;
-    els.filterUbicacion.innerHTML = '<option value="">Ubicación: Todas</option>';
-    for (const b of state.filterOptions.barrios) {
+    // Municipios (dependientes del departamento seleccionado si existe)
+    const munisList =
+      currentDepto && state.filterOptions.municipiosPorDepartamento?.[currentDepto]
+        ? state.filterOptions.municipiosPorDepartamento[currentDepto]
+        : state.filterOptions.municipios || [];
+
+    els.filterMunicipio.innerHTML = '<option value="">Municipio: Todos</option>';
+    for (const m of munisList) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      els.filterMunicipio.appendChild(opt);
+    }
+    if (currentMuni && munisList.includes(currentMuni)) {
+      els.filterMunicipio.value = currentMuni;
+    } else if (currentMuni) {
+      state.filters.municipio = '';
+    }
+
+    // Barrios / veredas
+    els.filterUbicacion.innerHTML = '<option value="">Barrio / Vereda: Todos</option>';
+    for (const b of state.filterOptions.barrios || []) {
       const opt = document.createElement('option');
       opt.value = b;
       opt.textContent = b;
       els.filterUbicacion.appendChild(opt);
     }
-    if (state.filterOptions.barrios.includes(currentBarrio)) {
+    if (currentBarrio && (state.filterOptions.barrios || []).includes(currentBarrio)) {
       els.filterUbicacion.value = currentBarrio;
     }
   }
 
   function hasActiveFilters() {
-    return Object.values(state.filters).some((v) => String(v || '').trim() !== '');
+    return Boolean(
+      state.filters.search.trim() ||
+        state.filters.edad ||
+        state.filters.sexo ||
+        state.filters.departamento ||
+        state.filters.municipio ||
+        state.filters.barrio_vereda ||
+        state.filters.estado_entrega ||
+        (state.filters.sort && state.filters.sort !== 'recientes')
+    );
   }
 
-  function updatePrintMetadata() {
-    const nowFormatted = formatDate(new Date().toISOString());
-    const { total, de0a5, de6a11 } = state.stats;
-    const de12 = Number(state.stats.de12 ?? state.stats.de12a17 ?? 0);
-    const activeParts = [];
-    if (state.filters.search) activeParts.push(`Búsqueda: "${state.filters.search}"`);
-    if (state.filters.edad) activeParts.push(`Edad: ${state.filters.edad}`);
-    if (state.filters.sexo) activeParts.push(`Sexo: ${state.filters.sexo}`);
-    if (state.filters.departamento) activeParts.push(`Departamento: ${state.filters.departamento}`);
-    if (state.filters.barrio_vereda) activeParts.push(`Ubicación: ${state.filters.barrio_vereda}`);
-
-    const filterNote = activeParts.length > 0 ? ` | Filtros: ${activeParts.join(', ')}` : '';
-    els.printMeta.textContent =
-      `Fecha de impresión: ${nowFormatted} | Mostrando ${state.registros.length} registros ` +
-      `(Total general: ${total} · 0-5 años: ${de0a5} · 6-11 años: ${de6a11} · 12 años: ${de12})${filterNote}`;
+  function syncClearFiltersButton() {
+    if (hasActiveFilters()) {
+      els.btnClearFilters.classList.remove('hidden');
+    } else {
+      els.btnClearFilters.classList.add('hidden');
+    }
   }
 
-  function renderTable() {
-    const rows = state.registros;
+  function renderPagination() {
+    const { page, pageSize, totalItems, totalPages } = state.pagination;
+    if (totalItems === 0) {
+      els.paginationBar.classList.add('hidden');
+      return;
+    }
+
+    els.paginationBar.classList.remove('hidden');
+    const start = (page - 1) * pageSize + 1;
+    const end = Math.min(totalItems, page * pageSize);
+    els.paginationInfo.textContent = `Mostrando ${start}–${end} de ${totalItems} ${
+      totalItems === 1 ? 'registro' : 'registros'
+    }`;
+    els.paginationPages.textContent = `Página ${page} de ${totalPages}`;
+    els.btnPagePrev.disabled = page <= 1;
+    els.btnPageNext.disabled = page >= totalPages;
+  }
+
+  function renderTable(rows) {
+    state.registros = rows || [];
+    els.ninosTbody.innerHTML = '';
+
     const filtersOn = hasActiveFilters();
-
-    els.btnClearFilters.classList.toggle('hidden', !filtersOn);
+    const { page, pageSize, totalItems } = state.pagination;
 
     if (state.stats.total === 0) {
       els.listadoCounter.textContent = '0 niños registrados todavía';
     } else if (filtersOn) {
-      els.listadoCounter.textContent = `Mostrando ${rows.length} de ${state.stats.total} niños registrados (con filtros activos)`;
+      els.listadoCounter.textContent = `Mostrando ${totalItems} de ${state.stats.total} niños registrados (con filtros activos)`;
     } else {
-      els.listadoCounter.textContent = `Total: ${rows.length} ${rows.length === 1 ? 'niño registrado' : 'niños registrados'}`;
+      els.listadoCounter.textContent = `${state.stats.total} ${
+        state.stats.total === 1 ? 'niño registrado' : 'niños registrados'
+      } en Google Sheets`;
     }
 
-    els.ninosTbody.innerHTML = '';
-
-    if (rows.length === 0) {
+    if (state.registros.length === 0) {
       els.ninosTable.classList.add('hidden');
       els.emptyState.classList.remove('hidden');
 
@@ -636,10 +779,10 @@
         els.btnEmptyResetFilters.classList.remove('hidden');
       } else {
         els.emptyTitle.textContent = 'Aún no hay niños registrados';
-        els.emptyDesc.textContent =
-          'Los registros realizados en la página principal o desde el formulario inferior aparecerán aquí.';
+        els.emptyDesc.textContent = 'Los registros guardados en Google Sheets aparecerán aquí.';
         els.btnEmptyResetFilters.classList.add('hidden');
       }
+      renderPagination();
       updatePrintMetadata();
       return;
     }
@@ -648,17 +791,19 @@
     els.emptyState.classList.add('hidden');
 
     const frag = document.createDocumentFragment();
+    const rowOffset = (page - 1) * pageSize;
 
-    rows.forEach((nino, index) => {
+    state.registros.forEach((nino, index) => {
       const tr = document.createElement('tr');
+      const isDelivered = nino.estado_entrega === 'Entregado';
 
-      // 1. Número
+      // 1. N.°
       const tdNum = document.createElement('td');
       tdNum.className = 'col-num';
       tdNum.setAttribute('data-label', 'N.°');
-      tdNum.textContent = String(index + 1);
+      tdNum.textContent = String(rowOffset + index + 1);
 
-      // 2. Documento (enmascarado parcialmente en pantalla para privacidad)
+      // 2. Documento (parcialmente oculto en listado)
       const tdDoc = document.createElement('td');
       tdDoc.className = 'doc-cell';
       tdDoc.setAttribute('data-label', 'Documento');
@@ -682,7 +827,6 @@
       nameDiv.className = 'child-name-cell';
       nameDiv.textContent = state.privacyMode ? maskName(nino.nombre_nino) : nino.nombre_nino;
       nombreWrap.appendChild(nameDiv);
-
       if (nino.observaciones) {
         const obsSpan = document.createElement('span');
         obsSpan.className = 'child-note';
@@ -707,9 +851,9 @@
       badge.textContent = nino.sexo;
       tdSexo.appendChild(badge);
 
-      // 6. Barrio o vereda (+ municipio y departamento)
+      // 6. Ubicación
       const tdUbicacion = document.createElement('td');
-      tdUbicacion.setAttribute('data-label', 'Barrio o vereda');
+      tdUbicacion.setAttribute('data-label', 'Ubicación');
       const ubiWrap = document.createElement('div');
       ubiWrap.className = 'cell-value';
       const barrioDiv = document.createElement('div');
@@ -721,31 +865,66 @@
       ubiWrap.append(barrioDiv, muniSub);
       tdUbicacion.appendChild(ubiWrap);
 
-      // 7. Nombre del acudiente
+      // 7. Acudiente / Teléfono
       const tdAcudiente = document.createElement('td');
-      tdAcudiente.setAttribute('data-label', 'Acudiente');
-      tdAcudiente.textContent = state.privacyMode
+      tdAcudiente.setAttribute('data-label', 'Acudiente / Tel.');
+      const acuWrap = document.createElement('div');
+      acuWrap.className = 'cell-value';
+      const acuName = document.createElement('div');
+      acuName.className = 'guardian-name';
+      acuName.textContent = state.privacyMode
         ? maskName(nino.nombre_acudiente)
         : nino.nombre_acudiente;
+      const acuPhone = document.createElement('span');
+      acuPhone.className = 'guardian-phone';
+      acuPhone.textContent = state.privacyMode ? maskPhone(nino.telefono) : nino.telefono;
+      acuWrap.append(acuName, acuPhone);
+      tdAcudiente.appendChild(acuWrap);
 
-      // 8. Teléfono
-      const tdTel = document.createElement('td');
-      tdTel.className = 'phone-cell';
-      tdTel.setAttribute('data-label', 'Teléfono');
-      tdTel.textContent = state.privacyMode ? maskPhone(nino.telefono) : nino.telefono;
+      // 8. Estado de entrega (+ fecha y responsable si entregado)
+      const tdEntrega = document.createElement('td');
+      tdEntrega.className = 'col-entrega';
+      tdEntrega.setAttribute('data-label', 'Entrega');
+      const entWrap = document.createElement('div');
+      entWrap.className = 'cell-value';
+      const statusBtn = document.createElement('button');
+      statusBtn.type = 'button';
+      statusBtn.className = `badge-entrega ${isDelivered ? 'badge-entregado' : 'badge-pendiente'}`;
+      statusBtn.textContent = isDelivered ? '✓ Entregado' : '⏳ Pendiente';
+      statusBtn.title = isDelivered
+        ? 'Regalo entregado — clic para ver o confirmar cambio'
+        : 'Clic para marcar regalo como entregado';
+      statusBtn.addEventListener('click', () => openEntregaModal(nino));
+      entWrap.appendChild(statusBtn);
 
-      // 9. Fecha de registro
-      const tdFecha = document.createElement('td');
-      tdFecha.className = 'date-cell';
-      tdFecha.setAttribute('data-label', 'Fecha');
-      tdFecha.textContent = formatDate(nino.fecha_registro);
+      if (isDelivered && nino.fecha_entrega) {
+        const entMeta = document.createElement('span');
+        entMeta.className = 'entrega-meta';
+        entMeta.textContent = formatShortDate(nino.fecha_entrega);
+        entWrap.appendChild(entMeta);
+      }
+      tdEntrega.appendChild(entWrap);
 
-      // 10. Acciones (Editar / Eliminar)
+      // 9. Acciones (Ver, Entregar, Editar, Eliminar)
       const tdActions = document.createElement('td');
       tdActions.className = 'col-actions no-print';
       tdActions.setAttribute('data-label', 'Acciones');
       const actionWrap = document.createElement('div');
       actionWrap.className = 'row-actions';
+
+      const btnDetail = document.createElement('button');
+      btnDetail.type = 'button';
+      btnDetail.className = 'btn-row btn-row-view';
+      btnDetail.textContent = 'Ver';
+      btnDetail.setAttribute('aria-label', `Ver detalle de ${nino.nombre_nino}`);
+      btnDetail.addEventListener('click', () => openDetailModal(nino));
+
+      const btnDeliver = document.createElement('button');
+      btnDeliver.type = 'button';
+      btnDeliver.className = `btn-row ${isDelivered ? 'btn-row-delivered' : 'btn-row-deliver'}`;
+      btnDeliver.textContent = isDelivered ? 'Entrega ✓' : 'Entregar';
+      btnDeliver.setAttribute('aria-label', `Controlar entrega de ${nino.nombre_nino}`);
+      btnDeliver.addEventListener('click', () => openEntregaModal(nino));
 
       const btnEdit = document.createElement('button');
       btnEdit.type = 'button';
@@ -761,13 +940,13 @@
       btnDelete.setAttribute('aria-label', `Eliminar registro de ${nino.nombre_nino}`);
       btnDelete.addEventListener('click', () => openDeleteModal(nino));
 
-      actionWrap.append(btnEdit, btnDelete);
+      actionWrap.append(btnDetail, btnDeliver, btnEdit, btnDelete);
       tdActions.appendChild(actionWrap);
 
-      // 11. Columna solo para impresión (firma/entrega)
-      const tdPrintSign = document.createElement('td');
-      tdPrintSign.className = 'print-only-col';
-      tdPrintSign.textContent = '';
+      // 10. Firma (solo impresión)
+      const tdPrint = document.createElement('td');
+      tdPrint.className = 'print-only-col';
+      tdPrint.textContent = isDelivered ? 'Entregado' : '';
 
       tr.append(
         tdNum,
@@ -777,113 +956,247 @@
         tdSexo,
         tdUbicacion,
         tdAcudiente,
-        tdTel,
-        tdFecha,
+        tdEntrega,
         tdActions,
-        tdPrintSign
+        tdPrint
       );
       frag.appendChild(tr);
     });
 
     els.ninosTbody.appendChild(frag);
+    renderPagination();
     updatePrintMetadata();
   }
 
+  function updatePrintMetadata() {
+    const nowText = formatDate(new Date().toISOString());
+    els.printMeta.textContent =
+      `Fecha de impresión: ${nowText}   |   Mostrados en página: ${state.registros.length}   |   ` +
+      `Total: ${state.stats.total} (0-5 años: ${state.stats.de0a5} · 6-12 años: ${state.stats.de6a12} · ` +
+      `Entregados: ${state.stats.entregados} · Pendientes: ${state.stats.pendientes})`;
+  }
+
   // ==========================================================================
-  // Carga de datos desde la API
+  // Carga de datos desde Google Sheets (via backend)
   // ==========================================================================
   async function loadRegistros() {
     try {
-      const data = await api.listNinos(state.filters);
-      state.registros = data.registros || [];
+      const data = await api.listNinos({
+        ...state.filters,
+        page: state.pagination.page,
+        pageSize: state.pagination.pageSize,
+      });
+
+      els.adminServiceAlert.classList.add('hidden');
       renderStats(data.stats);
       renderFilterOptions(data.filterOptions);
-      renderTable();
+      if (data.pagination) {
+        state.pagination = data.pagination;
+      } else {
+        state.pagination.totalItems = (data.registros || []).length;
+        state.pagination.totalPages = 1;
+      }
+      renderTable(data.registros);
+      syncClearFiltersButton();
     } catch (err) {
       if (err.status === 401) {
         showAuthScreen();
         return;
       }
-      showToast(err.message || 'No se pudieron cargar los registros.', 'error');
+      els.adminServiceAlert.textContent = `⚠️ ${err.message || 'No fue posible consultar Google Sheets.'}`;
+      els.adminServiceAlert.classList.remove('hidden');
+      showToast(err.message || 'Error al cargar los registros desde Google Sheets.', 'error');
     }
   }
 
-  async function bootstrapAppData() {
-    const [{ ubicaciones }] = await Promise.all([api.getUbicaciones()]);
-    state.ubicaciones = ubicaciones || [];
-    populateDepartamentos();
-    await Promise.all([loadRegistros(), refreshApplicableBarrios('')]);
+  // ==========================================================================
+  // Modal Detalle Individual
+  // ==========================================================================
+  function renderDetailBody() {
+    const r = state.detailRecord;
+    if (!r) return;
+
+    const docDisplay = state.detailShowFullDoc
+      ? `${r.tipo_documento} ${r.numero_documento}`
+      : `${r.tipo_documento} ${maskDocument(r.numero_documento)}`;
+
+    els.btnDetailToggleDoc.textContent = state.detailShowFullDoc
+      ? 'Ocultar documento'
+      : 'Mostrar documento completo';
+
+    const items = [
+      ['Nombre completo', r.nombre_nino],
+      ['Documento', docDisplay],
+      ['Edad / Sexo', `${formatEdad(r.edad)} · ${r.sexo}`],
+      ['Fecha de nacimiento', r.fecha_nacimiento || 'No registrada'],
+      ['Departamento', r.departamento],
+      ['Municipio', r.municipio],
+      ['Barrio / Vereda', r.barrio_vereda],
+      ['Acudiente', r.nombre_acudiente],
+      ['Teléfono', r.telefono],
+      ['Observaciones', r.observaciones || 'Sin observaciones'],
+      ['Fecha de registro', formatDate(r.fecha_registro)],
+      ['Estado de entrega', r.estado_entrega === 'Entregado' ? '✅ Entregado' : '⏳ Pendiente'],
+      ['Fecha de entrega', r.fecha_entrega ? formatDate(r.fecha_entrega) : 'Aún pendiente'],
+      ['Responsable entrega', r.responsable_entrega || '—'],
+    ];
+
+    els.detailModalTitle.textContent = r.nombre_nino;
+    els.detailModalSubtitle.textContent = `ID: ${r.id}`;
+    els.detailModalBody.innerHTML = '';
+
+    for (const [label, value] of items) {
+      const box = document.createElement('div');
+      box.className = 'detail-item';
+      const dt = document.createElement('span');
+      dt.className = 'detail-label';
+      dt.textContent = label;
+      const dd = document.createElement('span');
+      dd.className = 'detail-value';
+      dd.textContent = value;
+      box.append(dt, dd);
+      els.detailModalBody.appendChild(box);
+    }
+  }
+
+  function openDetailModal(record) {
+    state.detailRecord = record;
+    state.detailShowFullDoc = false;
+    renderDetailBody();
+    els.detailModal.classList.remove('hidden');
+  }
+
+  function closeDetailModal() {
+    state.detailRecord = null;
+    els.detailModal.classList.add('hidden');
   }
 
   // ==========================================================================
-  // Modales (Confirmar Eliminación y Configurar Barrios)
+  // Modal Control de Entrega de Regalos (con protección anti doble entrega)
+  // ==========================================================================
+  function syncEntregaModalFields() {
+    const isMarkingDelivered = els.entregaEstado.value === 'Entregado';
+    if (isMarkingDelivered) {
+      els.entregaResponsableGroup.classList.remove('hidden');
+      els.btnEntregaConfirm.textContent =
+        state.entregaRecord && state.entregaRecord.estado_entrega === 'Entregado'
+          ? 'Actualizar entrega'
+          : 'Confirmar entrega';
+      els.btnEntregaConfirm.className = 'btn btn-green';
+    } else {
+      els.entregaResponsableGroup.classList.add('hidden');
+      els.btnEntregaConfirm.textContent = 'Revertir a Pendiente';
+      els.btnEntregaConfirm.className = 'btn btn-gold';
+    }
+  }
+
+  function openEntregaModal(record) {
+    state.entregaRecord = record;
+    els.entregaError.classList.add('hidden');
+    els.entregaError.textContent = '';
+    els.errEntregaResponsable.textContent = '';
+    els.entregaConfirmChange.checked = false;
+
+    const alreadyDelivered = record.estado_entrega === 'Entregado';
+    els.entregaSummaryBox.innerHTML = '';
+    const line1 = document.createElement('div');
+    const strong = document.createElement('strong');
+    strong.textContent = record.nombre_nino;
+    line1.appendChild(strong);
+    const line2 = document.createElement('div');
+    line2.textContent = `${record.tipo_documento} ${maskDocument(record.numero_documento)} · ${formatEdad(
+      record.edad
+    )} · ${record.barrio_vereda} (${record.municipio})`;
+    els.entregaSummaryBox.append(line1, line2);
+
+    if (alreadyDelivered) {
+      els.entregaModalTitle.textContent = 'Regalo ya entregado';
+      els.entregaModalDesc.textContent =
+        'Para evitar marcar dos veces la entrega por error, confirme explícitamente si desea cambiar este estado.';
+      els.entregaAlreadyWarning.textContent =
+        `⚠️ Ya fue marcado como Entregado el ${formatDate(record.fecha_entrega)} ` +
+        `(Responsable: ${record.responsable_entrega || 'No indicado'}).`;
+      els.entregaAlreadyWarning.classList.remove('hidden');
+      els.entregaConfirmWrapper.classList.remove('hidden');
+      els.entregaEstado.value = 'Pendiente';
+      els.entregaResponsable.value = record.responsable_entrega || (state.session?.user || '');
+    } else {
+      els.entregaModalTitle.textContent = 'Registrar entrega de regalo';
+      els.entregaModalDesc.textContent =
+        'Al confirmar, se guardará automáticamente la fecha y hora exacta en Google Sheets.';
+      els.entregaAlreadyWarning.classList.add('hidden');
+      els.entregaConfirmWrapper.classList.add('hidden');
+      els.entregaEstado.value = 'Entregado';
+      els.entregaResponsable.value = state.session?.user || '';
+    }
+
+    syncEntregaModalFields();
+    els.entregaModal.classList.remove('hidden');
+    if (els.entregaEstado.value === 'Entregado') {
+      els.entregaResponsable.focus();
+    }
+  }
+
+  function closeEntregaModal() {
+    state.entregaRecord = null;
+    els.entregaModal.classList.add('hidden');
+  }
+
+  // ==========================================================================
+  // Modal Eliminar con confirmación
   // ==========================================================================
   function openDeleteModal(record) {
-    state.pendingDeleteRecord = record;
+    state.deletingRecord = record;
     els.deleteSummary.innerHTML = '';
 
-    const lines = [
-      ['Niño:', record.nombre_nino],
-      ['Edad:', formatEdad(record.edad)],
-      ['Ubicación:', `${record.barrio_vereda} (${record.municipio}, ${record.departamento})`],
-      ['Acudiente:', record.nombre_acudiente],
-    ];
+    const line1 = document.createElement('div');
+    const strongName = document.createElement('strong');
+    strongName.textContent = record.nombre_nino;
+    line1.appendChild(strongName);
 
-    lines.forEach(([label, val]) => {
-      const p = document.createElement('div');
-      const strong = document.createElement('strong');
-      strong.textContent = `${label} `;
-      p.append(strong, document.createTextNode(val));
-      els.deleteSummary.appendChild(p);
-    });
+    const line2 = document.createElement('div');
+    line2.textContent = `${record.tipo_documento} ${maskDocument(record.numero_documento)} · ${formatEdad(
+      record.edad
+    )} · ${record.sexo} · ${record.barrio_vereda} (${record.municipio})`;
 
+    const line3 = document.createElement('div');
+    line3.textContent = `Acudiente: ${record.nombre_acudiente} · Tel: ${record.telefono}`;
+
+    els.deleteSummary.append(line1, line2, line3);
     els.deleteModal.classList.remove('hidden');
     els.btnDeleteCancel.focus();
   }
 
   function closeDeleteModal() {
-    state.pendingDeleteRecord = null;
+    state.deletingRecord = null;
     els.deleteModal.classList.add('hidden');
   }
 
-  async function confirmDelete() {
-    const record = state.pendingDeleteRecord;
-    if (!record) return;
-
-    els.btnDeleteConfirm.disabled = true;
-    try {
-      const res = await api.deleteNino(record.id);
-      if (state.editingId === record.id) {
-        resetForm(true);
-      }
-      closeDeleteModal();
-      showToast(res.message || 'Registro eliminado correctamente.', 'success');
-      await loadRegistros();
-    } catch (err) {
-      showToast(err.message || 'No se pudo eliminar el registro.', 'error');
-    } finally {
-      els.btnDeleteConfirm.disabled = false;
-    }
-  }
-
+  // ==========================================================================
+  // Modal Configurar Barrios / Corregimientos / Veredas
+  // ==========================================================================
   async function openBarriosModal() {
     els.barriosModalError.classList.add('hidden');
+    els.barrioNewNombre.value = '';
+
     const depto = els.departamento.value;
     const muni = els.municipio.value;
-
     if (depto && muni) {
       els.barrioScopeCurrent.disabled = false;
       els.barrioScopeCurrent.checked = true;
-      els.barrioScopeLabel.textContent = `Asociar a ${muni}, ${depto} (desmarcar para aplicar a todos los municipios)`;
+      els.barrioScopeLabel.textContent = `Asociar específicamente a ${muni}, ${depto}`;
+    } else if (depto) {
+      els.barrioScopeCurrent.disabled = false;
+      els.barrioScopeCurrent.checked = true;
+      els.barrioScopeLabel.textContent = `Asociar al departamento de ${depto}`;
     } else {
       els.barrioScopeCurrent.checked = false;
       els.barrioScopeCurrent.disabled = true;
-      els.barrioScopeLabel.textContent =
-        'Se guardará como opción general (seleccione Departamento y Municipio primero si desea asociarlo a uno específico)';
+      els.barrioScopeLabel.textContent = 'Disponible para todos los municipios (sin ubicación seleccionada)';
     }
 
-    await renderAllBarriosModalList();
     els.barriosModal.classList.remove('hidden');
+    await renderAllBarriosModalList();
     els.barrioNewNombre.focus();
   }
 
@@ -894,30 +1207,28 @@
   async function renderAllBarriosModalList() {
     try {
       const { barrios } = await api.listBarrios();
-      state.allBarriosConfig = barrios || [];
       els.barriosConfigList.innerHTML = '';
 
-      if (state.allBarriosConfig.length === 0) {
+      if (!barrios || barrios.length === 0) {
         els.barriosConfigEmpty.classList.remove('hidden');
         return;
       }
 
       els.barriosConfigEmpty.classList.add('hidden');
-      for (const item of state.allBarriosConfig) {
+      for (const b of barrios) {
         const li = document.createElement('li');
         li.className = 'barrio-item';
 
         const info = document.createElement('div');
         const title = document.createElement('strong');
-        title.textContent = item.nombre;
+        title.textContent = b.nombre;
         const meta = document.createElement('span');
         meta.className = 'barrio-item-meta';
-        meta.textContent =
-          item.municipio && item.departamento
-            ? `${item.municipio}, ${item.departamento}`
-            : item.departamento
-            ? item.departamento
-            : 'Opción general (todos los municipios)';
+        meta.textContent = b.municipio
+          ? `${b.municipio}, ${b.departamento}`
+          : b.departamento
+          ? `Todo ${b.departamento}`
+          : 'General (todas las ubicaciones)';
         info.append(title, meta);
 
         const delBtn = document.createElement('button');
@@ -926,12 +1237,12 @@
         delBtn.textContent = 'Quitar';
         delBtn.addEventListener('click', async () => {
           try {
-            await api.deleteBarrio(item.id);
+            await api.deleteBarrio(b.id);
+            showToast(`"${b.nombre}" eliminado de la lista.`, 'info');
             await renderAllBarriosModalList();
-            await refreshApplicableBarrios(getBarrioValue());
-            showToast(`"${item.nombre}" eliminado de la lista.`, 'info');
+            await refreshApplicableBarrios();
           } catch (err) {
-            showToast(err.message || 'No se pudo quitar la opción.', 'error');
+            showToast(err.message || 'No se pudo eliminar la opción.', 'error');
           }
         });
 
@@ -939,45 +1250,41 @@
         els.barriosConfigList.appendChild(li);
       }
     } catch (err) {
-      els.barriosModalError.textContent = err.message || 'Error consultando la lista.';
+      els.barriosModalError.textContent = err.message || 'No se pudo cargar la lista configurable.';
       els.barriosModalError.classList.remove('hidden');
     }
   }
 
   // ==========================================================================
-  // Control de Autenticación y Vistas
+  // Vistas Auth / App
   // ==========================================================================
   function showAuthScreen() {
-    state.authenticated = false;
-    state.user = null;
+    state.session = null;
     els.appView.classList.add('hidden');
-    els.authView.classList.remove('hidden');
     els.btnLogout.classList.add('hidden');
     els.btnTogglePrivacy.classList.add('hidden');
-    els.dbProviderText.textContent = 'Acceso privado · Protección de datos';
+    els.authView.classList.remove('hidden');
+    els.dbProviderText.textContent = 'Acceso privado';
+    els.loginError.classList.add('hidden');
     els.loginUsuario.focus();
   }
 
-  async function showAppScreen(session) {
-    state.authenticated = true;
-    state.user = session.user;
-    state.provider = session.provider || 'sqlite';
-
-    const dbLabel =
-      state.provider === 'google-sheets'
-        ? 'Google Sheets (REGISTRO_NAVIDAD)'
-        : state.provider === 'supabase'
-        ? 'Supabase'
-        : state.provider === 'github-pages'
-        ? 'GitHub Pages (persistente)'
-        : 'SQLite local';
-    els.dbProviderText.textContent = `Sesión: ${session.user} · BD: ${dbLabel}`;
+  async function showAppScreen(sessionData) {
+    state.session = sessionData;
     els.authView.classList.add('hidden');
     els.appView.classList.remove('hidden');
     els.btnLogout.classList.remove('hidden');
     els.btnTogglePrivacy.classList.remove('hidden');
 
-    await bootstrapAppData();
+    const providerLabel =
+      sessionData.provider === 'google-sheets'
+        ? 'Google Sheets (REGISTRO_NAVIDAD)'
+        : sessionData.provider === 'supabase'
+        ? 'Supabase (ninos_navidad)'
+        : 'SQLite local (ninos_navidad)';
+    els.dbProviderText.textContent = `Sesión: ${sessionData.user} · ${providerLabel}`;
+
+    await Promise.all([loadRegistros(), refreshApplicableBarrios('')]);
   }
 
   // ==========================================================================
@@ -985,31 +1292,31 @@
   // ==========================================================================
   els.btnToggleSnow.addEventListener('click', () => {
     if (!window.SnowController) return;
-    const on = window.SnowController.toggle();
-    els.btnToggleSnow.setAttribute('aria-pressed', String(on));
+    const isRunning = window.SnowController.toggle();
+    els.btnToggleSnow.setAttribute('aria-pressed', String(isRunning));
   });
 
   els.btnTogglePrivacy.addEventListener('click', () => {
     state.privacyMode = !state.privacyMode;
     els.btnTogglePrivacy.setAttribute('aria-pressed', String(state.privacyMode));
     els.btnTogglePrivacy.classList.toggle('is-active-privacy', state.privacyMode);
-    els.privacyBtnLabel.textContent = state.privacyMode ? 'Datos ocultos' : 'Modo privacidad';
-    renderTable();
+    els.privacyBtnLabel.textContent = state.privacyMode ? 'Privacidad activa' : 'Modo privacidad';
+    renderTable(state.registros);
   });
 
   els.btnTogglePass.addEventListener('click', () => {
-    const isPass = els.loginClave.type === 'password';
-    els.loginClave.type = isPass ? 'text' : 'password';
+    const isPwd = els.loginClave.type === 'password';
+    els.loginClave.type = isPwd ? 'text' : 'password';
   });
 
   els.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     els.loginError.classList.add('hidden');
+
     const usuario = els.loginUsuario.value.trim();
     const clave = els.loginClave.value;
-
     if (!usuario || !clave) {
-      els.loginError.textContent = 'Ingrese usuario y contraseña para continuar.';
+      els.loginError.textContent = 'Por favor ingrese su usuario y contraseña.';
       els.loginError.classList.remove('hidden');
       return;
     }
@@ -1017,11 +1324,11 @@
     els.btnLoginSubmit.disabled = true;
     try {
       const session = await api.login(usuario, clave);
-      els.loginForm.reset();
+      els.loginClave.value = '';
       showToast(session.message || 'Sesión iniciada correctamente.', 'success');
       await showAppScreen(session);
     } catch (err) {
-      els.loginError.textContent = err.message || 'No se pudo iniciar sesión.';
+      els.loginError.textContent = err.message || 'No fue posible iniciar sesión.';
       els.loginError.classList.remove('hidden');
     } finally {
       els.btnLoginSubmit.disabled = false;
@@ -1031,25 +1338,22 @@
   els.btnLogout.addEventListener('click', async () => {
     try {
       await api.logout();
-      resetForm(true);
-      state.registros = [];
-      els.ninosTbody.innerHTML = '';
-      showToast('Sesión cerrada. Los datos permanecen protegidos.', 'info');
-      const session = await api.getSession();
-      showAuthScreen(Boolean(session.usingDefaultCredentials));
     } catch {
-      showAuthScreen(false);
+      // ignore
     }
+    resetForm(true);
+    showToast('Sesión cerrada de forma segura.', 'info');
+    showAuthScreen();
   });
 
-  // Departamento -> Municipio + barrios aplicables
-  els.departamento.addEventListener('change', async () => {
+  // Formulario eventos
+  els.departamento.addEventListener('change', () => {
     populateMunicipios(els.departamento.value);
-    await refreshApplicableBarrios('');
+    refreshApplicableBarrios('');
   });
 
-  els.municipio.addEventListener('change', async () => {
-    await refreshApplicableBarrios(getBarrioValue());
+  els.municipio.addEventListener('change', () => {
+    refreshApplicableBarrios('');
   });
 
   els.barrioSelect.addEventListener('change', () => {
@@ -1079,9 +1383,7 @@
       return;
     }
 
-    const useCurrentScope =
-      !els.barrioScopeCurrent.disabled && els.barrioScopeCurrent.checked;
-
+    const useCurrentScope = !els.barrioScopeCurrent.disabled && els.barrioScopeCurrent.checked;
     try {
       const res = await api.createBarrio({
         nombre,
@@ -1098,22 +1400,16 @@
     }
   });
 
-  // Solo dígitos en documento y teléfono (sin consulta ni autocompletado)
   els.numeroDocumento.addEventListener('input', () => {
     const clean = els.numeroDocumento.value.replace(/\D+/g, '');
-    if (els.numeroDocumento.value !== clean) {
-      els.numeroDocumento.value = clean;
-    }
+    if (els.numeroDocumento.value !== clean) els.numeroDocumento.value = clean;
   });
 
   els.telefono.addEventListener('input', () => {
     const clean = els.telefono.value.replace(/\D+/g, '');
-    if (els.telefono.value !== clean) {
-      els.telefono.value = clean;
-    }
+    if (els.telefono.value !== clean) els.telefono.value = clean;
   });
 
-  // Enviar formulario (Registrar niño o Guardar cambios)
   let isSubmitting = false;
 
   els.ninoForm.addEventListener('submit', async (e) => {
@@ -1141,19 +1437,18 @@
 
       resetForm(true);
       showToast(res.message, 'success');
+      state.pagination.page = 1;
       await loadRegistros();
     } catch (err) {
       if (err.status === 401) {
         showAuthScreen();
         return;
       }
-      if (err.errors) {
-        showFieldErrors(err.errors);
-      }
+      if (err.errors) showFieldErrors(err.errors);
       const msg =
         err && err.message && !String(err.message).includes('Failed to fetch')
           ? err.message
-          : 'Error de conexión con el servidor. Verifique su internet e intente nuevamente.';
+          : 'Error de conexión con Google Sheets. Verifique su internet e intente nuevamente.';
       els.formAlert.textContent = msg;
       els.formAlert.className = 'inline-alert inline-alert-error';
       showToast(msg, 'error');
@@ -1174,104 +1469,274 @@
   });
 
   els.btnConsultarRegistrados.addEventListener('click', async () => {
-    await loadRegistros();
     els.listadoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await loadRegistros();
   });
 
-  // Click en tarjetas estadísticas como atajo de filtro
+  // 5 Tarjetas estadísticas clickeables como filtros rápidos
   els.statCards.forEach((card) => {
     card.addEventListener('click', async () => {
-      const edadFilter = card.getAttribute('data-stat-filter') || '';
-      els.filterEdad.value = edadFilter;
-      state.filters.edad = edadFilter;
+      const action = card.getAttribute('data-stat-action') || 'all';
+      state.filters.edad = '';
+      state.filters.estado_entrega = '';
+      els.filterEdad.value = '';
+      els.filterEntrega.value = '';
+
+      if (action.startsWith('edad:')) {
+        const val = action.slice(5);
+        state.filters.edad = val;
+        els.filterEdad.value = val;
+      } else if (action.startsWith('entrega:')) {
+        const val = action.slice(8);
+        state.filters.estado_entrega = val;
+        els.filterEntrega.value = val;
+      }
+      state.pagination.page = 1;
       await loadRegistros();
       els.listadoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 
-  // Buscador y Filtros
+  // Buscador, filtros, orden y paginación
   let searchDebounce = null;
   els.filterSearch.addEventListener('input', () => {
     clearTimeout(searchDebounce);
     searchDebounce = setTimeout(() => {
-      state.filters.search = els.filterSearch.value.trim();
+      state.filters.search = els.filterSearch.value;
+      state.pagination.page = 1;
       loadRegistros();
-    }, 220);
+    }, 260);
   });
 
   els.filterEdad.addEventListener('change', () => {
     state.filters.edad = els.filterEdad.value;
+    state.pagination.page = 1;
     loadRegistros();
   });
 
   els.filterSexo.addEventListener('change', () => {
     state.filters.sexo = els.filterSexo.value;
+    state.pagination.page = 1;
+    loadRegistros();
+  });
+
+  els.filterEntrega.addEventListener('change', () => {
+    state.filters.estado_entrega = els.filterEntrega.value;
+    state.pagination.page = 1;
     loadRegistros();
   });
 
   els.filterDepartamento.addEventListener('change', () => {
     state.filters.departamento = els.filterDepartamento.value;
+    state.filters.municipio = '';
+    els.filterMunicipio.value = '';
+    renderFilterOptions(state.filterOptions);
+    state.pagination.page = 1;
+    loadRegistros();
+  });
+
+  els.filterMunicipio.addEventListener('change', () => {
+    state.filters.municipio = els.filterMunicipio.value;
+    state.pagination.page = 1;
     loadRegistros();
   });
 
   els.filterUbicacion.addEventListener('change', () => {
     state.filters.barrio_vereda = els.filterUbicacion.value;
+    state.pagination.page = 1;
     loadRegistros();
   });
 
-  function clearAllFilters() {
+  els.filterOrden.addEventListener('change', () => {
+    state.filters.sort = els.filterOrden.value;
+    state.pagination.page = 1;
+    loadRegistros();
+  });
+
+  function resetAllFilters() {
     state.filters = {
       search: '',
       edad: '',
       sexo: '',
       departamento: '',
+      municipio: '',
       barrio_vereda: '',
+      estado_entrega: '',
+      sort: 'recientes',
     };
+    state.pagination.page = 1;
     els.filterSearch.value = '';
     els.filterEdad.value = '';
     els.filterSexo.value = '';
+    els.filterEntrega.value = '';
     els.filterDepartamento.value = '';
+    els.filterMunicipio.value = '';
     els.filterUbicacion.value = '';
+    els.filterOrden.value = 'recientes';
     loadRegistros();
   }
 
-  els.btnClearFilters.addEventListener('click', clearAllFilters);
-  els.btnEmptyResetFilters.addEventListener('click', clearAllFilters);
+  els.btnClearFilters.addEventListener('click', resetAllFilters);
+  els.btnEmptyResetFilters.addEventListener('click', resetAllFilters);
 
-  // Exportar a Excel
-  els.btnExportExcel.addEventListener('click', async () => {
-    if (state.registros.length === 0) {
-      showToast('No hay registros visibles para exportar a Excel.', 'info');
-      return;
-    }
-    try {
-      await api.exportExcel(state.filters);
-      showToast('Archivo de Excel generado con el listado de niños.', 'success');
-    } catch (err) {
-      showToast(err.message || 'No se pudo exportar el archivo de Excel.', 'error');
+  els.pageSizeSelect.addEventListener('change', () => {
+    state.pagination.pageSize = Number(els.pageSizeSelect.value) || 15;
+    state.pagination.page = 1;
+    loadRegistros();
+  });
+
+  els.btnPagePrev.addEventListener('click', () => {
+    if (state.pagination.page > 1) {
+      state.pagination.page -= 1;
+      loadRegistros();
     }
   });
 
-  // Imprimir listado
+  els.btnPageNext.addEventListener('click', () => {
+    if (state.pagination.page < state.pagination.totalPages) {
+      state.pagination.page += 1;
+      loadRegistros();
+    }
+  });
+
+  // Exportar a Excel (respeta todos los filtros aplicados)
+  els.btnExportExcel.addEventListener('click', async () => {
+    if (state.pagination.totalItems === 0) {
+      showToast('No hay registros filtrados para exportar a Excel.', 'info');
+      return;
+    }
+    els.btnExportExcel.disabled = true;
+    try {
+      await api.exportExcel(state.filters);
+      showToast('Descargando listado en Excel (.xlsx)...', 'success');
+    } catch (err) {
+      if (err.status === 401) {
+        showAuthScreen();
+        return;
+      }
+      showToast(err.message || 'No se pudo exportar el archivo Excel.', 'error');
+    } finally {
+      els.btnExportExcel.disabled = false;
+    }
+  });
+
   els.btnPrintList.addEventListener('click', () => {
     if (state.registros.length === 0) {
-      showToast('No hay registros visibles para imprimir.', 'info');
+      showToast('No hay registros en la vista actual para imprimir.', 'info');
       return;
     }
     updatePrintMetadata();
     window.print();
   });
 
-  // Modal de eliminación
+  // Modal detalle eventos
+  els.btnDetailClose.addEventListener('click', closeDetailModal);
+  els.detailModal.addEventListener('click', (e) => {
+    if (e.target === els.detailModal) closeDetailModal();
+  });
+  els.btnDetailToggleDoc.addEventListener('click', () => {
+    state.detailShowFullDoc = !state.detailShowFullDoc;
+    renderDetailBody();
+  });
+  els.btnDetailEntrega.addEventListener('click', () => {
+    const rec = state.detailRecord;
+    closeDetailModal();
+    if (rec) openEntregaModal(rec);
+  });
+  els.btnDetailEdit.addEventListener('click', () => {
+    const rec = state.detailRecord;
+    closeDetailModal();
+    if (rec) enterEditMode(rec);
+  });
+
+  // Modal entrega eventos
+  els.entregaEstado.addEventListener('change', syncEntregaModalFields);
+  els.btnEntregaClose.addEventListener('click', closeEntregaModal);
+  els.btnEntregaCancel.addEventListener('click', closeEntregaModal);
+  els.entregaModal.addEventListener('click', (e) => {
+    if (e.target === els.entregaModal) closeEntregaModal();
+  });
+
+  els.entregaForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.entregaRecord) return;
+
+    els.entregaError.classList.add('hidden');
+    els.errEntregaResponsable.textContent = '';
+
+    const estado_entrega = els.entregaEstado.value;
+    const responsable_entrega = els.entregaResponsable.value.trim();
+    const wasDelivered = state.entregaRecord.estado_entrega === 'Entregado';
+    const confirmar_cambio = Boolean(els.entregaConfirmChange.checked);
+
+    if (wasDelivered && !confirmar_cambio) {
+      els.entregaError.textContent =
+        'Debe marcar la casilla de confirmación antes de modificar o revertir una entrega ya registrada.';
+      els.entregaError.classList.remove('hidden');
+      return;
+    }
+
+    if (estado_entrega === 'Entregado' && responsable_entrega.length < 2) {
+      els.errEntregaResponsable.textContent = 'Ingrese el nombre del responsable de la entrega.';
+      els.entregaResponsable.focus();
+      return;
+    }
+
+    els.btnEntregaConfirm.disabled = true;
+    try {
+      const res = await api.updateEntrega(state.entregaRecord.id, {
+        estado_entrega,
+        responsable_entrega,
+        confirmar_cambio,
+      });
+      closeEntregaModal();
+      showToast(res.message, 'success');
+      await loadRegistros();
+    } catch (err) {
+      if (err.status === 401) {
+        closeEntregaModal();
+        showAuthScreen();
+        return;
+      }
+      els.entregaError.textContent = err.message || 'No se pudo actualizar la entrega.';
+      els.entregaError.classList.remove('hidden');
+    } finally {
+      els.btnEntregaConfirm.disabled = false;
+    }
+  });
+
+  // Modal eliminar eventos
   els.btnDeleteCancel.addEventListener('click', closeDeleteModal);
-  els.btnDeleteConfirm.addEventListener('click', confirmDelete);
   els.deleteModal.addEventListener('click', (e) => {
     if (e.target === els.deleteModal) closeDeleteModal();
   });
 
-  // Cerrar modales con tecla Escape
+  els.btnDeleteConfirm.addEventListener('click', async () => {
+    if (!state.deletingRecord) return;
+    const targetId = state.deletingRecord.id;
+    els.btnDeleteConfirm.disabled = true;
+    try {
+      const res = await api.deleteNino(targetId);
+      if (state.editingId === targetId) resetForm(true);
+      closeDeleteModal();
+      showToast(res.message, 'info');
+      await loadRegistros();
+    } catch (err) {
+      if (err.status === 401) {
+        closeDeleteModal();
+        showAuthScreen();
+        return;
+      }
+      showToast(err.message || 'No se pudo eliminar el registro.', 'error');
+    } finally {
+      els.btnDeleteConfirm.disabled = false;
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (!els.detailModal.classList.contains('hidden')) closeDetailModal();
+      if (!els.entregaModal.classList.contains('hidden')) closeEntregaModal();
       if (!els.deleteModal.classList.contains('hidden')) closeDeleteModal();
       if (!els.barriosModal.classList.contains('hidden')) closeBarriosModal();
     }
@@ -1283,15 +1748,30 @@
   async function init() {
     populateAgeSelects();
     try {
+      const [{ ubicaciones }, health] = await Promise.all([
+        api.getUbicaciones(),
+        api.checkHealth(),
+      ]);
+      state.ubicaciones = ubicaciones || [];
+      populateDepartamentos();
+
+      if (!health || health.ok !== true) {
+        els.adminServiceAlert.textContent = `⚠️ ${
+          (health && health.error) || 'No hay conexión con el servidor conectado a Google Sheets.'
+        }`;
+        els.adminServiceAlert.classList.remove('hidden');
+        showAuthScreen();
+        return;
+      }
+
       const session = await api.getSession();
-      if (session.authenticated) {
+      if (session && session.authenticated) {
         await showAppScreen(session);
       } else {
-        showAuthScreen(Boolean(session.usingDefaultCredentials));
+        showAuthScreen();
       }
-    } catch (err) {
-      showAuthScreen(false);
-      showToast('No se pudo verificar la sesión con el servidor.', 'error');
+    } catch {
+      showAuthScreen();
     }
   }
 

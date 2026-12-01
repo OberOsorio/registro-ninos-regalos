@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="description" content="Panel privado de consulta y gestión del Registro Navideño de Niños." />
+  <meta name="description" content="Panel privado de consulta y control de entrega del Registro Navideño de Niños." />
   <title>🎄 Panel de Registrados — Registro Navideño de Niños 🎁</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +17,7 @@
 
   <!-- Encabezado oficial solo visible al imprimir -->
   <div class="print-only-header" aria-hidden="true">
-    <div class="print-title">REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS</div>
+    <div class="print-title">REGISTRO NAVIDEÑO DE NIÑOS — CONTROL DE ENTREGA DE REGALOS</div>
     <div class="print-subtitle">Una Navidad llena de alegría, ilusión y regalos para nuestros niños</div>
     <div id="print-meta" class="print-meta"></div>
   </div>
@@ -76,7 +76,10 @@
       </div>
     </header>
 
-    <!-- Vista de Acceso Privado (Sin pistas visibles de credenciales) -->
+    <!-- Alerta de desconexión del backend / Google Sheets -->
+    <div id="admin-service-alert" class="inline-alert inline-alert-warning hidden no-print" role="alert"></div>
+
+    <!-- Vista de Acceso Privado (Autenticación exclusiva en servidor) -->
     <main id="auth-view" class="auth-container hidden no-print" aria-label="Acceso privado">
       <section class="auth-card">
         <div class="auth-card-icon" aria-hidden="true">
@@ -92,7 +95,7 @@
 
         <h2 class="auth-title">Acceso Autorizado</h2>
         <p class="auth-desc">
-          Ingrese sus credenciales para consultar, editar y exportar el listado de niños registrados.
+          Ingrese sus credenciales para consultar, controlar entregas, editar y exportar el listado de niños registrados.
         </p>
 
         <form id="login-form" class="auth-form" novalidate>
@@ -144,14 +147,14 @@
       </section>
     </main>
 
-    <!-- Panel Privado de Registrados (Solo visible tras iniciar sesión) -->
+    <!-- Panel Privado de Registrados y Control de Entregas -->
     <main id="app-view" class="app-main hidden">
-      <!-- PANEL PRINCIPAL: Tarjetas Estadísticas -->
-      <section class="stats-section no-print" aria-label="Estadísticas de niños registrados">
-        <div class="stats-grid">
-          <button type="button" class="stat-card stat-card-red" data-stat-filter="" title="Ver todos los niños registrados">
+      <!-- PANEL PRINCIPAL: 5 Tarjetas Estadísticas + Indicador de Avance de Entrega -->
+      <section class="stats-section no-print" aria-label="Estadísticas de niños registrados y avance de entregas">
+        <div class="stats-grid stats-grid-5">
+          <button type="button" class="stat-card stat-card-red" data-stat-action="all" title="Ver todos los niños registrados">
             <div class="stat-icon stat-icon-red" aria-hidden="true">
-              <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+              <svg width="30" height="30" viewBox="0 0 36 36" fill="none">
                 <rect x="6" y="15" width="24" height="16" rx="3" fill="#B91C1C" />
                 <rect x="4" y="11" width="28" height="5" rx="2" fill="#DC2626" />
                 <rect x="16" y="11" width="4" height="20" fill="#FACC15" />
@@ -160,50 +163,85 @@
               </svg>
             </div>
             <div class="stat-info">
-              <span class="stat-label">Total de niños registrados</span>
+              <span class="stat-label">Total registrados</span>
               <span class="stat-value" id="stat-total">0</span>
-              <span class="stat-meta" id="stat-total-meta">Listos para su regalo navideño</span>
+              <span class="stat-meta" id="stat-total-meta">En Google Sheets</span>
             </div>
           </button>
 
-          <button type="button" class="stat-card stat-card-green" data-stat-filter="0-5" title="Filtrar niños de 0 a 5 años">
+          <button type="button" class="stat-card stat-card-green" data-stat-action="edad:0-5" title="Filtrar niños de 0 a 5 años">
             <div class="stat-icon stat-icon-green" aria-hidden="true">
-              <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+              <svg width="30" height="30" viewBox="0 0 36 36" fill="none">
                 <polygon points="18,4 9,16 14,16 7,25 29,25 22,16 27,16" fill="#166534" />
                 <rect x="15.5" y="25" width="5" height="6" rx="1" fill="#854D0E" />
                 <circle cx="18" cy="4.5" r="2.2" fill="#FACC15" />
-                <circle cx="15" cy="14" r="1.4" fill="#EF4444" />
-                <circle cx="21" cy="18" r="1.4" fill="#FACC15" />
-                <circle cx="14" cy="21.5" r="1.4" fill="#FFFFFF" />
-                <circle cx="22" cy="22" r="1.4" fill="#EF4444" />
               </svg>
             </div>
             <div class="stat-info">
-              <span class="stat-label">Niños de 0 a 5 años</span>
+              <span class="stat-label">De 0 a 5 años</span>
               <span class="stat-value" id="stat-0-5">0</span>
-              <span class="stat-meta" id="stat-0-5-meta">Primera infancia · 0%</span>
+              <span class="stat-meta" id="stat-0-5-meta">0% del total</span>
             </div>
           </button>
 
-          <button type="button" class="stat-card stat-card-gold" data-stat-filter="6-11" title="Filtrar niños de 6 a 11 años">
+          <button type="button" class="stat-card stat-card-gold" data-stat-action="edad:6-12" title="Filtrar niños de 6 a 12 años">
             <div class="stat-icon stat-icon-gold" aria-hidden="true">
-              <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+              <svg width="30" height="30" viewBox="0 0 36 36" fill="none">
                 <rect x="15" y="5" width="6" height="4" rx="1" fill="#B45309" />
                 <circle cx="18" cy="20" r="11" fill="#D4A017" />
-                <path d="M8.5 18c3 2.5 16 2.5 19 0" stroke="#FFFDF9" stroke-width="2" stroke-linecap="round" />
                 <path d="M18 13l1.3 3.2 3.4.3-2.6 2.2.8 3.3-2.9-1.8-2.9 1.8.8-3.3-2.6-2.2 3.4-.3L18 13z" fill="#FEF9C3" />
               </svg>
             </div>
             <div class="stat-info">
-              <span class="stat-label">Niños de 6 a 11 años</span>
-              <span class="stat-value" id="stat-6-11">0</span>
-              <span class="stat-meta" id="stat-6-11-meta">Infancia escolar · 0%</span>
+              <span class="stat-label">De 6 a 12 años</span>
+              <span class="stat-value" id="stat-6-12">0</span>
+              <span class="stat-meta" id="stat-6-12-meta">0% del total</span>
+            </div>
+          </button>
+
+          <button type="button" class="stat-card stat-card-amber" data-stat-action="entrega:Pendiente" title="Filtrar regalos pendientes">
+            <div class="stat-icon stat-icon-amber" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Regalos pendientes</span>
+              <span class="stat-value" id="stat-pendientes">0</span>
+              <span class="stat-meta" id="stat-pendientes-meta">Por entregar</span>
+            </div>
+          </button>
+
+          <button type="button" class="stat-card stat-card-emerald" data-stat-action="entrega:Entregado" title="Filtrar regalos entregados">
+            <div class="stat-icon stat-icon-emerald" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Regalos entregados</span>
+              <span class="stat-value" id="stat-entregados">0</span>
+              <span class="stat-meta" id="stat-entregados-meta">0% avance</span>
             </div>
           </button>
         </div>
+
+        <!-- Indicador de Avance de Entrega -->
+        <div id="delivery-progress-card" class="progress-card">
+          <div class="progress-header">
+            <span class="progress-title">🎁 Avance general de entrega de regalos</span>
+            <span id="progress-percentage" class="progress-percent">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
+            <div id="progress-bar-fill" class="progress-fill" style="width: 0%;"></div>
+          </div>
+          <div id="progress-summary" class="progress-summary">0 de 0 regalos entregados · 0 pendientes</div>
+        </div>
       </section>
 
-      <!-- LISTADO DE NIÑOS REGISTRADOS (Primero en el panel privado) -->
+      <!-- LISTADO DE NIÑOS REGISTRADOS -->
       <section id="listado-section" class="card table-card" aria-labelledby="listado-heading">
         <div class="card-header table-header no-print">
           <div class="card-header-title">
@@ -217,7 +255,7 @@
             </span>
             <div>
               <h2 id="listado-heading" class="card-title">Listado de Niños Registrados</h2>
-              <p class="card-subtitle" id="listado-counter">Cargando registros...</p>
+              <p class="card-subtitle" id="listado-counter">Cargando registros desde Google Sheets...</p>
             </div>
           </div>
 
@@ -242,8 +280,8 @@
           </div>
         </div>
 
-        <!-- Buscador y Filtros -->
-        <div class="filters-bar no-print" aria-label="Buscador y filtros">
+        <!-- Buscador, Filtros Completos y Orden Alfabético -->
+        <div class="filters-bar filters-bar-extended no-print" aria-label="Buscador, filtros y orden">
           <div class="filter-search">
             <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
               <circle cx="11" cy="11" r="8" />
@@ -262,8 +300,7 @@
             <option value="">Edad: Todas</option>
             <optgroup label="Por rango">
               <option value="0-5">0 a 5 años</option>
-              <option value="6-11">6 a 11 años</option>
-              <option value="12">12 años</option>
+              <option value="6-12">6 a 12 años</option>
             </optgroup>
             <optgroup label="Edad exacta" id="filter-edad-exact"></optgroup>
           </select>
@@ -274,12 +311,30 @@
             <option value="Niña">Niña</option>
           </select>
 
+          <select id="filter-entrega" class="form-control form-select filter-select" aria-label="Filtrar por estado de entrega">
+            <option value="">Entrega: Todos</option>
+            <option value="Pendiente">Pendientes</option>
+            <option value="Entregado">Entregados</option>
+          </select>
+
           <select id="filter-departamento" class="form-control form-select filter-select" aria-label="Filtrar por departamento">
             <option value="">Departamento: Todos</option>
           </select>
 
-          <select id="filter-ubicacion" class="form-control form-select filter-select" aria-label="Filtrar por barrio o vereda">
-            <option value="">Ubicación: Todas</option>
+          <select id="filter-municipio" class="form-control form-select filter-select" aria-label="Filtrar por municipio">
+            <option value="">Municipio: Todos</option>
+          </select>
+
+          <select id="filter-ubicacion" class="form-control form-select filter-select" aria-label="Filtrar por barrio, corregimiento o vereda">
+            <option value="">Barrio / Vereda: Todos</option>
+          </select>
+
+          <select id="filter-orden" class="form-control form-select filter-select" aria-label="Ordenar listado">
+            <option value="recientes">Orden: Más recientes</option>
+            <option value="nombre_asc">Nombre (A → Z)</option>
+            <option value="nombre_desc">Nombre (Z → A)</option>
+            <option value="edad_asc">Edad (menor a mayor)</option>
+            <option value="edad_desc">Edad (mayor a menor)</option>
           </select>
 
           <button type="button" id="btn-clear-filters" class="btn btn-outline btn-sm hidden">
@@ -287,7 +342,7 @@
           </button>
         </div>
 
-        <!-- Tabla Responsiva -->
+        <!-- Tabla Responsiva (Tabla completa en escritorio / Tarjetas limpias en celular) -->
         <div class="table-responsive">
           <table class="ninos-table" id="ninos-table">
             <thead>
@@ -297,16 +352,36 @@
                 <th>Nombre del niño</th>
                 <th class="col-edad">Edad</th>
                 <th class="col-sexo">Sexo</th>
-                <th>Barrio o vereda</th>
-                <th>Nombre del acudiente</th>
-                <th>Teléfono</th>
-                <th>Fecha de registro</th>
+                <th>Ubicación</th>
+                <th>Acudiente / Tel.</th>
+                <th>Entrega</th>
                 <th class="col-actions no-print">Acciones</th>
-                <th class="print-only-col">Entregado / Firma</th>
+                <th class="print-only-col">Firma</th>
               </tr>
             </thead>
             <tbody id="ninos-tbody"></tbody>
           </table>
+        </div>
+
+        <!-- Barra de Paginación -->
+        <div id="pagination-bar" class="pagination-bar hidden no-print" aria-label="Paginación del listado">
+          <div id="pagination-info" class="pagination-info">Mostrando 0 de 0 registros</div>
+          <div class="pagination-controls">
+            <label class="pagination-size-label" for="page-size-select">
+              <span>Por página:</span>
+              <select id="page-size-select" class="form-control form-select pagination-size-select">
+                <option value="10">10</option>
+                <option value="15" selected>15</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+              </select>
+            </label>
+            <div class="pagination-buttons">
+              <button type="button" id="btn-page-prev" class="btn btn-outline btn-sm">← Anterior</button>
+              <span id="pagination-pages" class="pagination-page-label">Página 1 de 1</span>
+              <button type="button" id="btn-page-next" class="btn btn-outline btn-sm">Siguiente →</button>
+            </div>
+          </div>
         </div>
 
         <!-- Estado vacío -->
@@ -323,7 +398,7 @@
           </div>
           <h3 id="empty-title" class="empty-title">Aún no hay niños registrados</h3>
           <p id="empty-desc" class="empty-desc">
-            Los registros realizados en la página principal o desde el formulario inferior aparecerán aquí.
+            Los registros guardados en Google Sheets aparecerán aquí.
           </p>
           <button type="button" id="btn-empty-reset-filters" class="btn btn-green-soft hidden">
             Mostrar todos los registros
@@ -575,6 +650,17 @@
             </div>
           </div>
 
+          <!-- Autorización compacta de tratamiento de datos -->
+          <div id="consent-row" class="consent-compact">
+            <label class="consent-compact-label" for="autorizacion_datos">
+              <input type="checkbox" id="autorizacion_datos" name="autorizacion_datos" required />
+              <span>
+                Confirmo autorización del acudiente para el tratamiento de los datos del menor con fines de entrega navideña (Ley 1581 de 2012). <span class="required-mark">*</span>
+              </span>
+            </label>
+            <span class="field-error" id="err-autorizacion_datos"></span>
+          </div>
+
           <div class="form-actions">
             <button type="submit" id="btn-submit-nino" class="btn btn-primary btn-lg">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
@@ -599,12 +685,92 @@
     <!-- Pie de página -->
     <footer class="site-footer no-print">
       <div class="footer-content">
-        <span>🎄 <strong>Registro Navideño de Niños</strong> · Panel privado de organización de regalos</span>
+        <span>🎄 <strong>Registro Navideño de Niños</strong> · Panel privado de organización y entrega de regalos</span>
       </div>
     </footer>
   </div>
 
-  <!-- MODAL DE CONFIRMACIÓN DE ELIMINACIÓN -->
+  <!-- MODAL 1: DETALLE INDIVIDUAL DEL REGISTRO -->
+  <div id="detail-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <div class="modal-card">
+      <div class="modal-header-row">
+        <div>
+          <h3 id="detail-modal-title" class="modal-title">Detalle del Registro</h3>
+          <p id="detail-modal-subtitle" class="modal-subtitle">Información completa almacenada en Google Sheets</p>
+        </div>
+        <button type="button" id="btn-detail-close" class="btn-modal-close" aria-label="Cerrar detalle">&times;</button>
+      </div>
+
+      <div id="detail-modal-body" class="detail-grid"></div>
+
+      <div class="modal-actions modal-actions-spread">
+        <button type="button" id="btn-detail-toggle-doc" class="btn btn-outline btn-sm">Mostrar documento completo</button>
+        <div class="modal-actions-group">
+          <button type="button" id="btn-detail-entrega" class="btn btn-green btn-sm">Control de entrega</button>
+          <button type="button" id="btn-detail-edit" class="btn btn-gold btn-sm">Editar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: CONTROL DE ENTREGA DE REGALOS -->
+  <div id="entrega-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="entrega-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header-row">
+        <div style="text-align: left;">
+          <h3 id="entrega-modal-title" class="modal-title">Control de Entrega de Regalo</h3>
+          <p id="entrega-modal-desc" class="modal-subtitle">Actualiza el estado de entrega en Google Sheets.</p>
+        </div>
+        <button type="button" id="btn-entrega-close" class="btn-modal-close" aria-label="Cerrar ventana">&times;</button>
+      </div>
+
+      <div id="entrega-summary-box" class="delete-summary-box"></div>
+
+      <!-- Aviso obligatorio cuando el regalo ya fue marcado como Entregado -->
+      <div id="entrega-already-warning" class="inline-alert inline-alert-warning hidden" style="text-align: left;"></div>
+
+      <form id="entrega-form" class="entrega-form" novalidate>
+        <div class="form-group" style="text-align: left;">
+          <label for="entrega-estado" class="form-label">Estado de entrega</label>
+          <select id="entrega-estado" class="form-control form-select">
+            <option value="Entregado">Entregado</option>
+            <option value="Pendiente">Pendiente</option>
+          </select>
+        </div>
+
+        <div id="entrega-responsable-group" class="form-group" style="text-align: left;">
+          <label for="entrega-responsable" class="form-label">
+            Responsable de la entrega <span class="required-mark">*</span>
+          </label>
+          <input
+            type="text"
+            id="entrega-responsable"
+            class="form-control"
+            placeholder="Nombre de quien entrega el regalo"
+            maxlength="120"
+            autocomplete="off"
+          />
+          <span class="field-error" id="err-entrega-responsable"></span>
+        </div>
+
+        <div id="entrega-confirm-wrapper" class="consent-compact hidden" style="text-align: left;">
+          <label class="consent-compact-label" for="entrega-confirm-change">
+            <input type="checkbox" id="entrega-confirm-change" />
+            <span>Confirmo que deseo modificar una entrega que ya estaba registrada como <strong>Entregado</strong>.</span>
+          </label>
+        </div>
+
+        <div id="entrega-error" class="inline-alert inline-alert-error hidden" role="alert" style="text-align: left;"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-entrega-cancel" class="btn btn-outline">Cancelar</button>
+          <button type="submit" id="btn-entrega-confirm" class="btn btn-green">Confirmar entrega</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: CONFIRMACIÓN DE ELIMINACIÓN -->
   <div id="delete-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
     <div class="modal-card modal-card-sm">
       <div class="modal-icon modal-icon-danger" aria-hidden="true">
@@ -616,7 +782,7 @@
       </div>
       <h3 id="delete-modal-title" class="modal-title">¿Eliminar este registro?</h3>
       <p id="delete-modal-desc" class="modal-desc">
-        Esta acción eliminará permanentemente los datos del niño seleccionado.
+        Esta acción eliminará permanentemente los datos del niño seleccionado de Google Sheets.
       </p>
       <div id="delete-modal-summary" class="delete-summary-box"></div>
       <div class="modal-actions">
@@ -626,7 +792,7 @@
     </div>
   </div>
 
-  <!-- MODAL PARA CONFIGURAR LISTA DE BARRIOS, CORREGIMIENTOS O VEREDAS -->
+  <!-- MODAL 4: CONFIGURAR LISTA DE BARRIOS, CORREGIMIENTOS O VEREDAS -->
   <div id="barrios-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="barrios-modal-title">
     <div class="modal-card">
       <div class="modal-header-row">
@@ -677,8 +843,8 @@
   <!-- Contenedor de notificaciones (Toasts) -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="./js/snow.js"></script>
+  <script src="./js/config.js"></script>
   <script src="./js/api.js"></script>
   <script src="./js/app.js"></script>
 </body>

@@ -10,8 +10,14 @@ const {
   cleanDigits,
   buildDuplicateKeys,
 } = require('../validation');
-const { applyFiltersInMemory } = require('./sqliteRepository');
-const { DuplicateError, NotFoundError } = require('./errors');
+const {
+  applyFiltersInMemory,
+  computeStats,
+  buildFilterOptions,
+  paginateRows,
+  normalizeEstadoEntrega,
+} = require('./sqliteRepository');
+const { DuplicateError, AlreadyDeliveredError, NotFoundError } = require('./errors');
 
 const execFileAsync = promisify(execFile);
 
@@ -29,6 +35,9 @@ const REGISTRO_HEADERS = [
   'NOMBRE_ACUDIENTE',
   'TELEFONO',
   'OBSERVACIONES',
+  'ESTADO_ENTREGA',
+  'FECHA_ENTREGA',
+  'RESPONSABLE_ENTREGA',
 ];
 
 const BARRIOS_HEADERS = [
@@ -70,6 +79,9 @@ function parseRegistroRow(row, rowNumber) {
   const nombre_acudiente = String(row[10] ?? '').trim();
   const telefono = cleanDigits(row[11] ?? '');
   const observaciones = String(row[12] ?? '').trim();
+  const estado_entrega = normalizeEstadoEntrega(row[13]);
+  const fecha_entrega = String(row[14] ?? '').trim();
+  const responsable_entrega = String(row[15] ?? '').trim();
 
   if (!id && !nombre_nino) return null;
 
@@ -90,6 +102,9 @@ function parseRegistroRow(row, rowNumber) {
     nombre_acudiente,
     telefono,
     observaciones,
+    estado_entrega,
+    fecha_entrega,
+    responsable_entrega,
     autorizacion_datos: true,
   };
 }
@@ -115,6 +130,9 @@ function toSheetRow(record) {
     record.nombre_acudiente,
     `'${record.telefono}`,
     record.observaciones || '',
+    normalizeEstadoEntrega(record.estado_entrega),
+    record.fecha_entrega ? `'${record.fecha_entrega}` : '',
+    record.responsable_entrega || '',
   ];
 }
 
@@ -157,13 +175,22 @@ function createAppsScriptTransport({ url, secret, timeoutMs = 15000 }) {
       if (!json || json.ok === false) {
         const err = new Error((json && json.error) || 'Error comunicándose con Google Sheets.');
         err.status = (json && json.status) || 502;
+        if (json && json.code === 'ALREADY_DELIVERED') {
+          throw new AlreadyDeliveredError(err.message, json.existingEntrega || null);
+        }
         if (err.status === 409) throw new DuplicateError(err.message);
         if (err.status === 404) throw new NotFoundError(err.message);
         throw err;
       }
       return json;
     } catch (err) {
-      if (err instanceof DuplicateError || err instanceof NotFoundError) throw err;
+      if (
+        err instanceof DuplicateError ||
+        err instanceof AlreadyDeliveredError ||
+        err instanceof NotFoundError
+      ) {
+        throw err;
+      }
       if (err.name === 'AbortError') {
         const e = new Error('Tiempo de espera agotado al conectar con Google Sheets.');
         e.status = 504;
@@ -313,9 +340,11 @@ function createServiceAccountTransport({ spreadsheetId, email, privateKey }) {
         });
         await this.writeRow(`${tabName}!A1`, headers);
       } else {
-        const existing = await this.readRange(`${tabName}!A1:A1`);
+        const existing = await this.readRange(`${tabName}!A1:P1`);
         if (existing.length === 0) {
           await this.writeRow(`${tabName}!A1`, headers);
+        } else if (tabName === 'REGISTRO_NAVIDAD' && existing[0].length < headers.length) {
+          await this.writeRow(`${tabName}!N1:P1`, headers.slice(13));
         }
       }
     },
@@ -388,9 +417,11 @@ function createCliTransport({ spreadsheetId }) {
         await runGsheets(['mutate', 'add-sheet', spreadsheetId, '--title', tabName]);
         await this.writeRow(`${tabName}!A1`, headers);
       } else {
-        const existing = await this.readRange(`${tabName}!A1:A1`);
+        const existing = await this.readRange(`${tabName}!A1:P1`);
         if (existing.length === 0) {
           await this.writeRow(`${tabName}!A1`, headers);
+        } else if (headers.length === 16 && existing[0].length < 16) {
+          await this.writeRow(`${tabName}!N1:P1`, headers.slice(13));
         }
       }
     },
@@ -398,7 +429,7 @@ function createCliTransport({ spreadsheetId }) {
 }
 
 /**
- * Repositorio principal conectado a Google Sheets (pestaña `REGISTRO_NAVIDAD`).
+ * Repositorio principal conectado a Google Sheets (pestaña `REGISTRO_NAVIDAD`, 16 columnas).
  */
 function createGoogleSheetsRepository(options = {}) {
   const spreadsheetId = options.spreadsheetId;
@@ -446,11 +477,14 @@ function createGoogleSheetsRepository(options = {}) {
         ...r,
         departamento: r.departamento || inferDepartamento(r.municipio),
         fecha_actualizacion: r.fecha_registro,
+        estado_entrega: normalizeEstadoEntrega(r.estado_entrega),
+        fecha_entrega: r.fecha_entrega || '',
+        responsable_entrega: r.responsable_entrega || '',
         autorizacion_datos: true,
       }));
     }
     await ensureInitialized();
-    const rawRows = await transport.readRange(`${tabName}!A2:M`);
+    const rawRows = await transport.readRange(`${tabName}!A2:P`);
     const parsed = [];
     for (let i = 0; i < rawRows.length; i += 1) {
       const item = parseRegistroRow(rawRows[i], i + 2);
@@ -486,10 +520,21 @@ function createGoogleSheetsRepository(options = {}) {
     tabName,
 
     async listNinos(filters = {}) {
-      const all = (await readAllRegistros())
-        .map(stripInternalFields)
-        .sort((a, b) => String(b.fecha_registro).localeCompare(String(a.fecha_registro)));
+      const all = (await readAllRegistros()).map(stripInternalFields);
       return applyFiltersInMemory(all, filters);
+    },
+
+    async queryDashboard(filters = {}, pagination = {}) {
+      const all = (await readAllRegistros()).map(stripInternalFields);
+      const filtered = applyFiltersInMemory(all, filters);
+      const paged = paginateRows(filtered, pagination);
+      return {
+        registros: paged.items,
+        totalFiltrados: filtered.length,
+        pagination: paged.pagination,
+        stats: computeStats(all),
+        filterOptions: buildFilterOptions(all),
+      };
     },
 
     async getNinoById(id) {
@@ -505,6 +550,9 @@ function createGoogleSheetsRepository(options = {}) {
           return {
             ...res.record,
             departamento: data.departamento || inferDepartamento(res.record.municipio),
+            estado_entrega: normalizeEstadoEntrega(res.record.estado_entrega),
+            fecha_entrega: res.record.fecha_entrega || '',
+            responsable_entrega: res.record.responsable_entrega || '',
             autorizacion_datos: true,
           };
         }
@@ -529,6 +577,9 @@ function createGoogleSheetsRepository(options = {}) {
           nombre_acudiente: data.nombre_acudiente,
           telefono: data.telefono,
           observaciones: data.observaciones || '',
+          estado_entrega: 'Pendiente',
+          fecha_entrega: '',
+          responsable_entrega: '',
           autorizacion_datos: true,
         };
 
@@ -544,6 +595,9 @@ function createGoogleSheetsRepository(options = {}) {
           return {
             ...res.record,
             departamento: data.departamento || inferDepartamento(res.record.municipio),
+            estado_entrega: normalizeEstadoEntrega(res.record.estado_entrega),
+            fecha_entrega: res.record.fecha_entrega || '',
+            responsable_entrega: res.record.responsable_entrega || '',
             autorizacion_datos: true,
           };
         }
@@ -572,11 +626,69 @@ function createGoogleSheetsRepository(options = {}) {
           nombre_acudiente: data.nombre_acudiente,
           telefono: data.telefono,
           observaciones: data.observaciones || '',
+          estado_entrega: current.estado_entrega,
+          fecha_entrega: current.fecha_entrega,
+          responsable_entrega: current.responsable_entrega,
           autorizacion_datos: true,
         };
 
         await transport.writeRow(
-          `${tabName}!A${current.rowNumber}:M${current.rowNumber}`,
+          `${tabName}!A${current.rowNumber}:P${current.rowNumber}`,
+          toSheetRow(updated)
+        );
+        return updated;
+      });
+    },
+
+    async updateEntrega(id, { estado_entrega, responsable_entrega = '', confirmar_cambio = false }) {
+      return withLock(async () => {
+        if (transport.kind === 'apps-script') {
+          const res = await transport.invoke({
+            action: 'deliver',
+            id,
+            estado_entrega,
+            responsable_entrega,
+            confirmar_cambio,
+          });
+          return {
+            ...res.record,
+            departamento: inferDepartamento(res.record.municipio),
+            estado_entrega: normalizeEstadoEntrega(res.record.estado_entrega),
+            fecha_entrega: res.record.fecha_entrega || '',
+            responsable_entrega: res.record.responsable_entrega || '',
+            autorizacion_datos: true,
+          };
+        }
+
+        const existing = await readAllRegistros();
+        const current = existing.find((r) => r.id === id);
+        if (!current) {
+          throw new NotFoundError('No se encontró el registro del niño solicitado.');
+        }
+
+        if (current.estado_entrega === 'Entregado' && !confirmar_cambio) {
+          throw new AlreadyDeliveredError(
+            `El regalo de ${current.nombre_nino} ya fue marcado como entregado. Confirme si desea modificar o revertir la entrega.`,
+            {
+              estado_entrega: current.estado_entrega,
+              fecha_entrega: current.fecha_entrega,
+              responsable_entrega: current.responsable_entrega,
+            }
+          );
+        }
+
+        const now = new Date().toISOString();
+        const nextEstado = normalizeEstadoEntrega(estado_entrega);
+        const updated = {
+          ...stripInternalFields(current),
+          fecha_actualizacion: now,
+          estado_entrega: nextEstado,
+          fecha_entrega: nextEstado === 'Entregado' ? now : '',
+          responsable_entrega: nextEstado === 'Entregado' ? responsable_entrega : '',
+        };
+
+        await transport.writeRow(
+          `${tabName}!A${current.rowNumber}:P${current.rowNumber}`,
           toSheetRow(updated)
         );
         return updated;
@@ -603,30 +715,12 @@ function createGoogleSheetsRepository(options = {}) {
 
     async getStats() {
       const rows = await readAllRegistros();
-      let de0a5 = 0;
-      let de6a11 = 0;
-      let de12 = 0;
-      for (const r of rows) {
-        if (r.edad >= 0 && r.edad <= 5) de0a5 += 1;
-        else if (r.edad >= 6 && r.edad <= 11) de6a11 += 1;
-        else if (r.edad === 12) de12 += 1;
-      }
-      return { total: rows.length, de0a5, de6a11, de12 };
+      return computeStats(rows);
     },
 
     async getFilterOptions() {
       const rows = await readAllRegistros();
-      return {
-        departamentos: [...new Set(rows.map((r) => r.departamento))].sort((a, b) =>
-          a.localeCompare(b, 'es')
-        ),
-        municipios: [...new Set(rows.map((r) => r.municipio))].sort((a, b) =>
-          a.localeCompare(b, 'es')
-        ),
-        barrios: [...new Set(rows.map((r) => r.barrio_vereda))].sort((a, b) =>
-          a.localeCompare(b, 'es')
-        ),
-      };
+      return buildFilterOptions(rows);
     },
 
     async listBarrios({ departamento = '', municipio = '' } = {}) {

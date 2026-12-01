@@ -1,6 +1,6 @@
 const express = require('express');
 const ExcelJS = require('exceljs');
-const { validateNinoInput } = require('../validation');
+const { validateNinoInput, validateEntregaInput } = require('../validation');
 const { requireAuth, getSessionFromRequest } = require('../auth');
 
 function formatDateColombia(isoString) {
@@ -14,10 +14,23 @@ function formatDateColombia(isoString) {
   }).format(date);
 }
 
+function extractFilters(query = {}) {
+  return {
+    search: query.search || '',
+    edad: query.edad ?? '',
+    sexo: query.sexo || '',
+    departamento: query.departamento || '',
+    municipio: query.municipio || '',
+    barrio_vereda: query.barrio_vereda || '',
+    estado_entrega: query.estado_entrega || '',
+    sort: query.sort || 'recientes',
+  };
+}
+
 function createNinosRouter(repo) {
   const router = express.Router();
 
-  // Registro público de niños (solo escritura: no expone listado ni datos de otros niños)
+  // Registro público de niños (solo escritura: nunca expone listado ni datos de otros niños)
   router.post('/ninos', async (req, res, next) => {
     try {
       res.setHeader('Cache-Control', 'no-store');
@@ -56,7 +69,7 @@ function createNinosRouter(repo) {
     }
   });
 
-  // Todas las consultas, estadísticas, edición, eliminación y exportación son privadas
+  // Todas las consultas, estadísticas, entrega, edición, eliminación y exportación son privadas
   router.get('/stats', requireAuth, async (req, res, next) => {
     try {
       const stats = await repo.getStats();
@@ -68,27 +81,15 @@ function createNinosRouter(repo) {
 
   router.get('/ninos', requireAuth, async (req, res, next) => {
     try {
-      const filters = {
-        search: req.query.search || '',
-        edad: req.query.edad ?? '',
-        sexo: req.query.sexo || '',
-        departamento: req.query.departamento || '',
-        municipio: req.query.municipio || '',
-        barrio_vereda: req.query.barrio_vereda || '',
+      const filters = extractFilters(req.query);
+      const pagination = {
+        page: Number(req.query.page) || 1,
+        pageSize: Number(req.query.pageSize) || 15,
+        all: req.query.all === 'true',
       };
 
-      const [registros, stats, filterOptions] = await Promise.all([
-        repo.listNinos(filters),
-        repo.getStats(),
-        repo.getFilterOptions(),
-      ]);
-
-      res.json({
-        registros,
-        stats,
-        filterOptions,
-        totalFiltrados: registros.length,
-      });
+      const data = await repo.queryDashboard(filters, pagination);
+      res.json(data);
     } catch (err) {
       next(err);
     }
@@ -96,19 +97,8 @@ function createNinosRouter(repo) {
 
   router.get('/ninos/export/excel', requireAuth, async (req, res, next) => {
     try {
-      const filters = {
-        search: req.query.search || '',
-        edad: req.query.edad ?? '',
-        sexo: req.query.sexo || '',
-        departamento: req.query.departamento || '',
-        municipio: req.query.municipio || '',
-        barrio_vereda: req.query.barrio_vereda || '',
-      };
-
-      const [registros, stats] = await Promise.all([
-        repo.listNinos(filters),
-        repo.getStats(),
-      ]);
+      const filters = extractFilters(req.query);
+      const { registros, stats } = await repo.queryDashboard(filters, { all: true });
 
       const workbook = new ExcelJS.Workbook();
       workbook.creator = 'Registro Navideño de Niños';
@@ -118,20 +108,21 @@ function createNinosRouter(repo) {
         views: [{ state: 'frozen', ySplit: 4 }],
       });
 
-      sheet.mergeCells('A1:N1');
+      sheet.mergeCells('A1:Q1');
       const titleCell = sheet.getCell('A1');
-      titleCell.value = 'REGISTRO NAVIDEÑO DE NIÑOS — LISTADO DE ENTREGA DE REGALOS';
+      titleCell.value = 'REGISTRO NAVIDEÑO DE NIÑOS — CONTROL DE ENTREGA DE REGALOS';
       titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
       titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
       titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
       sheet.getRow(1).height = 30;
 
-      sheet.mergeCells('A2:N2');
+      sheet.mergeCells('A2:Q2');
       const summaryCell = sheet.getCell('A2');
       summaryCell.value =
         `Exportado: ${formatDateColombia(new Date().toISOString())}   |   ` +
-        `Registros en este archivo: ${registros.length}   |   ` +
-        `Total general: ${stats.total} (0-5 años: ${stats.de0a5} · 6-11 años: ${stats.de6a11} · 12 años: ${stats.de12})`;
+        `En este archivo: ${registros.length}   |   ` +
+        `Total: ${stats.total} (0-5 años: ${stats.de0a5} · 6-12 años: ${stats.de6a12} · ` +
+        `Entregados: ${stats.entregados} · Pendientes: ${stats.pendientes})`;
       summaryCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF14532D' } };
       summaryCell.alignment = { vertical: 'middle', horizontal: 'center' };
       summaryCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9E7' } };
@@ -154,6 +145,9 @@ function createNinosRouter(repo) {
         'Teléfono',
         'Observaciones',
         'Fecha de registro',
+        'Estado entrega',
+        'Fecha entrega',
+        'Responsable entrega',
       ];
       const headerRow = sheet.addRow(headers);
       headerRow.height = 24;
@@ -185,17 +179,33 @@ function createNinosRouter(repo) {
           nino.telefono,
           nino.observaciones || '',
           formatDateColombia(nino.fecha_registro),
+          nino.estado_entrega || 'Pendiente',
+          nino.fecha_entrega ? formatDateColombia(nino.fecha_entrega) : '',
+          nino.responsable_entrega || '',
         ]);
 
         const isEven = idx % 2 === 1;
+        const isDelivered = nino.estado_entrega === 'Entregado';
         row.eachCell((cell, colNum) => {
           cell.font = { name: 'Calibri', size: 10.5, color: { argb: 'FF1C2520' } };
           cell.alignment = {
             vertical: 'middle',
-            horizontal: [1, 2, 5, 6, 7].includes(colNum) ? 'center' : 'left',
+            horizontal: [1, 2, 5, 6, 7, 15].includes(colNum) ? 'center' : 'left',
             wrapText: true,
           };
-          if (isEven) {
+          if (colNum === 15) {
+            cell.font = {
+              name: 'Calibri',
+              size: 10.5,
+              bold: true,
+              color: { argb: isDelivered ? 'FF14532D' : 'FF9A3412' },
+            };
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: isDelivered ? 'FFDCFCE7' : 'FFFEF3C7' },
+            };
+          } else if (isEven) {
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF6F0' } };
           }
           cell.border = {
@@ -219,7 +229,10 @@ function createNinosRouter(repo) {
         { width: 26 },
         { width: 26 },
         { width: 15 },
-        { width: 28 },
+        { width: 26 },
+        { width: 21 },
+        { width: 15 },
+        { width: 21 },
         { width: 22 },
       ];
 
@@ -262,10 +275,7 @@ function createNinosRouter(repo) {
       }
 
       const record = await repo.updateNino(req.params.id, validation.data);
-      const [stats, filterOptions] = await Promise.all([
-        repo.getStats(),
-        repo.getFilterOptions(),
-      ]);
+      const { stats, filterOptions } = await repo.queryDashboard({}, { all: true });
 
       res.json({
         record,
@@ -278,13 +288,38 @@ function createNinosRouter(repo) {
     }
   });
 
+  router.patch('/ninos/:id/entrega', requireAuth, async (req, res, next) => {
+    try {
+      const validation = validateEntregaInput(req.body, req.session?.user || '');
+      if (!validation.valid) {
+        return res.status(400).json({
+          error: 'Verifique los datos de control de entrega.',
+          errors: validation.errors,
+        });
+      }
+
+      const record = await repo.updateEntrega(req.params.id, validation.data);
+      const stats = await repo.getStats();
+
+      const msg =
+        record.estado_entrega === 'Entregado'
+          ? `🎁 Regalo marcado como Entregado para ${record.nombre_nino} (responsable: ${record.responsable_entrega}).`
+          : `Estado de entrega de ${record.nombre_nino} actualizado a Pendiente.`;
+
+      res.json({
+        record,
+        stats,
+        message: msg,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.delete('/ninos/:id', requireAuth, async (req, res, next) => {
     try {
       const deleted = await repo.deleteNino(req.params.id);
-      const [stats, filterOptions] = await Promise.all([
-        repo.getStats(),
-        repo.getFilterOptions(),
-      ]);
+      const { stats, filterOptions } = await repo.queryDashboard({}, { all: true });
 
       res.json({
         deleted,

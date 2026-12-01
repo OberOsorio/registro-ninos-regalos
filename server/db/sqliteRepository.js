@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { normalizeText } = require('../validation');
-const { DuplicateError, NotFoundError } = require('./errors');
+const { DuplicateError, AlreadyDeliveredError, NotFoundError } = require('./errors');
 
 const PUBLIC_COLUMNS = [
   'id',
@@ -19,14 +19,84 @@ const PUBLIC_COLUMNS = [
   'nombre_acudiente',
   'telefono',
   'observaciones',
+  'estado_entrega',
+  'fecha_entrega',
+  'responsable_entrega',
   'autorizacion_datos',
   'fecha_autorizacion',
   'fecha_registro',
   'fecha_actualizacion',
 ].join(', ');
 
+function normalizeEstadoEntrega(value) {
+  return String(value || '').trim().toLowerCase() === 'entregado' ? 'Entregado' : 'Pendiente';
+}
+
+function computeStats(rows = []) {
+  let de0a5 = 0;
+  let de6a12 = 0;
+  let pendientes = 0;
+  let entregados = 0;
+
+  for (const r of rows) {
+    const edad = Number(r.edad);
+    if (edad >= 0 && edad <= 5) de0a5 += 1;
+    else if (edad >= 6 && edad <= 12) de6a12 += 1;
+
+    if (normalizeEstadoEntrega(r.estado_entrega) === 'Entregado') {
+      entregados += 1;
+    } else {
+      pendientes += 1;
+    }
+  }
+
+  const total = rows.length;
+  const porcentajeEntregados = total > 0 ? Math.round((entregados / total) * 100) : 0;
+
+  return {
+    total,
+    de0a5,
+    de6a12,
+    pendientes,
+    entregados,
+    porcentajeEntregados,
+  };
+}
+
+function buildFilterOptions(rows = []) {
+  const deptSet = new Set();
+  const muniSet = new Set();
+  const barrioSet = new Set();
+  const munisByDeptMap = new Map();
+
+  for (const r of rows) {
+    if (r.departamento) deptSet.add(r.departamento);
+    if (r.municipio) muniSet.add(r.municipio);
+    if (r.barrio_vereda) barrioSet.add(r.barrio_vereda);
+    if (r.departamento && r.municipio) {
+      if (!munisByDeptMap.has(r.departamento)) {
+        munisByDeptMap.set(r.departamento, new Set());
+      }
+      munisByDeptMap.get(r.departamento).add(r.municipio);
+    }
+  }
+
+  const sortEs = (a, b) => a.localeCompare(b, 'es');
+  const municipiosPorDepartamento = {};
+  for (const [dept, set] of munisByDeptMap.entries()) {
+    municipiosPorDepartamento[dept] = [...set].sort(sortEs);
+  }
+
+  return {
+    departamentos: [...deptSet].sort(sortEs),
+    municipios: [...muniSet].sort(sortEs),
+    municipiosPorDepartamento,
+    barrios: [...barrioSet].sort(sortEs),
+  };
+}
+
 function applyFiltersInMemory(rows, filters = {}) {
-  let result = rows;
+  let result = [...rows];
 
   if (filters.search && filters.search.trim()) {
     const q = normalizeText(filters.search);
@@ -42,10 +112,10 @@ function applyFiltersInMemory(rows, filters = {}) {
     const edadFilter = String(filters.edad).trim();
     if (edadFilter === '0-5') {
       result = result.filter((r) => r.edad >= 0 && r.edad <= 5);
+    } else if (edadFilter === '6-12') {
+      result = result.filter((r) => r.edad >= 6 && r.edad <= 12);
     } else if (edadFilter === '6-11') {
       result = result.filter((r) => r.edad >= 6 && r.edad <= 11);
-    } else if (edadFilter === '12') {
-      result = result.filter((r) => r.edad === 12);
     } else {
       const exact = Number(edadFilter);
       if (Number.isInteger(exact)) {
@@ -71,7 +141,63 @@ function applyFiltersInMemory(rows, filters = {}) {
     result = result.filter((r) => normalizeText(r.barrio_vereda) === target);
   }
 
+  if (filters.estado_entrega && filters.estado_entrega.trim()) {
+    const targetEstado = normalizeEstadoEntrega(filters.estado_entrega);
+    result = result.filter((r) => normalizeEstadoEntrega(r.estado_entrega) === targetEstado);
+  }
+
+  const sort = String(filters.sort || 'recientes').trim();
+  if (sort === 'nombre_asc') {
+    result.sort((a, b) => String(a.nombre_nino || '').localeCompare(String(b.nombre_nino || ''), 'es'));
+  } else if (sort === 'nombre_desc') {
+    result.sort((a, b) => String(b.nombre_nino || '').localeCompare(String(a.nombre_nino || ''), 'es'));
+  } else if (sort === 'edad_asc') {
+    result.sort(
+      (a, b) =>
+        Number(a.edad) - Number(b.edad) ||
+        String(a.nombre_nino || '').localeCompare(String(b.nombre_nino || ''), 'es')
+    );
+  } else if (sort === 'edad_desc') {
+    result.sort(
+      (a, b) =>
+        Number(b.edad) - Number(a.edad) ||
+        String(a.nombre_nino || '').localeCompare(String(b.nombre_nino || ''), 'es')
+    );
+  } else {
+    result.sort((a, b) => String(b.fecha_registro || '').localeCompare(String(a.fecha_registro || '')));
+  }
+
   return result;
+}
+
+function paginateRows(rows, { page = 1, pageSize = 15, all = false } = {}) {
+  const totalItems = rows.length;
+  if (all) {
+    return {
+      items: rows,
+      pagination: {
+        page: 1,
+        pageSize: totalItems || 1,
+        totalItems,
+        totalPages: 1,
+      },
+    };
+  }
+
+  const safeSize = Math.min(100, Math.max(5, Number(pageSize) || 15));
+  const totalPages = Math.max(1, Math.ceil(totalItems / safeSize));
+  const safePage = Math.min(totalPages, Math.max(1, Number(page) || 1));
+  const start = (safePage - 1) * safeSize;
+
+  return {
+    items: rows.slice(start, start + safeSize),
+    pagination: {
+      page: safePage,
+      pageSize: safeSize,
+      totalItems,
+      totalPages,
+    },
+  };
 }
 
 function hydrateRow(row) {
@@ -80,6 +206,9 @@ function hydrateRow(row) {
     ...row,
     autorizacion_datos: Boolean(row.autorizacion_datos),
     fecha_nacimiento: row.fecha_nacimiento || '',
+    estado_entrega: normalizeEstadoEntrega(row.estado_entrega),
+    fecha_entrega: row.fecha_entrega || '',
+    responsable_entrega: row.responsable_entrega || '',
   };
 }
 
@@ -106,6 +235,9 @@ function createSqliteRepository(dbPath) {
       nombre_acudiente TEXT NOT NULL,
       telefono TEXT NOT NULL,
       observaciones TEXT NOT NULL DEFAULT '',
+      estado_entrega TEXT NOT NULL DEFAULT 'Pendiente' CHECK (estado_entrega IN ('Pendiente', 'Entregado')),
+      fecha_entrega TEXT NOT NULL DEFAULT '',
+      responsable_entrega TEXT NOT NULL DEFAULT '',
       autorizacion_datos INTEGER NOT NULL DEFAULT 1 CHECK (autorizacion_datos = 1),
       fecha_autorizacion TEXT NOT NULL,
       clave_duplicado_doc TEXT NOT NULL UNIQUE,
@@ -131,13 +263,45 @@ function createSqliteRepository(dbPath) {
     );
   `);
 
+  // Migración segura no destructiva para bases SQLite creadas previamente
+  const existingCols = new Set(
+    db.prepare('PRAGMA table_info(ninos_navidad)').all().map((c) => c.name)
+  );
+  if (!existingCols.has('estado_entrega')) {
+    db.exec("ALTER TABLE ninos_navidad ADD COLUMN estado_entrega TEXT NOT NULL DEFAULT 'Pendiente';");
+  }
+  if (!existingCols.has('fecha_entrega')) {
+    db.exec("ALTER TABLE ninos_navidad ADD COLUMN fecha_entrega TEXT NOT NULL DEFAULT '';");
+  }
+  if (!existingCols.has('responsable_entrega')) {
+    db.exec("ALTER TABLE ninos_navidad ADD COLUMN responsable_entrega TEXT NOT NULL DEFAULT '';");
+  }
+
+  function readAllRows() {
+    return db
+      .prepare(`SELECT ${PUBLIC_COLUMNS} FROM ninos_navidad ORDER BY fecha_registro DESC`)
+      .all()
+      .map(hydrateRow);
+  }
+
   return {
     provider: 'sqlite',
 
     async listNinos(filters = {}) {
-      const stmt = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM ninos_navidad ORDER BY fecha_registro DESC`);
-      const allRows = stmt.all().map(hydrateRow);
-      return applyFiltersInMemory(allRows, filters);
+      return applyFiltersInMemory(readAllRows(), filters);
+    },
+
+    async queryDashboard(filters = {}, pagination = {}) {
+      const all = readAllRows();
+      const filtered = applyFiltersInMemory(all, filters);
+      const paged = paginateRows(filtered, pagination);
+      return {
+        registros: paged.items,
+        totalFiltrados: filtered.length,
+        pagination: paged.pagination,
+        stats: computeStats(all),
+        filterOptions: buildFilterOptions(all),
+      };
     },
 
     async getNinoById(id) {
@@ -176,10 +340,11 @@ function createSqliteRepository(dbPath) {
           INSERT INTO ninos_navidad (
             id, tipo_documento, numero_documento, nombre_nino, fecha_nacimiento,
             edad, sexo, departamento, municipio, barrio_vereda, nombre_acudiente,
-            telefono, observaciones, autorizacion_datos, fecha_autorizacion,
+            telefono, observaciones, estado_entrega, fecha_entrega, responsable_entrega,
+            autorizacion_datos, fecha_autorizacion,
             clave_duplicado_doc, clave_duplicado_tel, clave_duplicado_acu,
             fecha_registro, fecha_actualizacion
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           id,
           data.tipo_documento,
@@ -194,6 +359,9 @@ function createSqliteRepository(dbPath) {
           data.nombre_acudiente,
           data.telefono,
           data.observaciones,
+          'Pendiente',
+          '',
+          '',
           1,
           now,
           data.clave_duplicado_doc,
@@ -204,9 +372,7 @@ function createSqliteRepository(dbPath) {
         );
       } catch (err) {
         if (String(err.message || '').includes('UNIQUE')) {
-          throw new DuplicateError(
-            `Ya existe un registro duplicado para este documento o niño.`
-          );
+          throw new DuplicateError('Ya existe un registro duplicado para este documento o niño.');
         }
         throw err;
       }
@@ -282,6 +448,37 @@ function createSqliteRepository(dbPath) {
       return this.getNinoById(id);
     },
 
+    async updateEntrega(id, { estado_entrega, responsable_entrega = '', confirmar_cambio = false }) {
+      const current = await this.getNinoById(id);
+      if (!current) {
+        throw new NotFoundError('No se encontró el registro del niño solicitado.');
+      }
+
+      if (current.estado_entrega === 'Entregado' && !confirmar_cambio) {
+        throw new AlreadyDeliveredError(
+          `El regalo de ${current.nombre_nino} ya fue marcado como entregado. Confirme si desea modificar o revertir la entrega.`,
+          {
+            estado_entrega: current.estado_entrega,
+            fecha_entrega: current.fecha_entrega,
+            responsable_entrega: current.responsable_entrega,
+          }
+        );
+      }
+
+      const now = new Date().toISOString();
+      const nextEstado = normalizeEstadoEntrega(estado_entrega);
+      const nextFecha = nextEstado === 'Entregado' ? now : '';
+      const nextResponsable = nextEstado === 'Entregado' ? responsable_entrega : '';
+
+      db.prepare(`
+        UPDATE ninos_navidad
+        SET estado_entrega = ?, fecha_entrega = ?, responsable_entrega = ?, fecha_actualizacion = ?
+        WHERE id = ?
+      `).run(nextEstado, nextFecha, nextResponsable, now, id);
+
+      return this.getNinoById(id);
+    },
+
     async deleteNino(id) {
       const current = await this.getNinoById(id);
       if (!current) {
@@ -292,41 +489,11 @@ function createSqliteRepository(dbPath) {
     },
 
     async getStats() {
-      const row = db
-        .prepare(`
-          SELECT
-            COUNT(*) AS total,
-            COALESCE(SUM(CASE WHEN edad BETWEEN 0 AND 5 THEN 1 ELSE 0 END), 0) AS de0a5,
-            COALESCE(SUM(CASE WHEN edad BETWEEN 6 AND 11 THEN 1 ELSE 0 END), 0) AS de6a11,
-            COALESCE(SUM(CASE WHEN edad = 12 THEN 1 ELSE 0 END), 0) AS de12
-          FROM ninos_navidad
-        `)
-        .get();
-
-      return {
-        total: Number(row?.total || 0),
-        de0a5: Number(row?.de0a5 || 0),
-        de6a11: Number(row?.de6a11 || 0),
-        de12: Number(row?.de12 || 0),
-      };
+      return computeStats(readAllRows());
     },
 
     async getFilterOptions() {
-      const rows = db
-        .prepare('SELECT DISTINCT departamento, municipio, barrio_vereda FROM ninos_navidad')
-        .all();
-
-      const departamentos = [...new Set(rows.map((r) => r.departamento))].sort((a, b) =>
-        a.localeCompare(b, 'es')
-      );
-      const municipios = [...new Set(rows.map((r) => r.municipio))].sort((a, b) =>
-        a.localeCompare(b, 'es')
-      );
-      const barrios = [...new Set(rows.map((r) => r.barrio_vereda))].sort((a, b) =>
-        a.localeCompare(b, 'es')
-      );
-
-      return { departamentos, municipios, barrios };
+      return buildFilterOptions(readAllRows());
     },
 
     async listBarrios({ departamento = '', municipio = '' } = {}) {
@@ -384,4 +551,11 @@ function createSqliteRepository(dbPath) {
   };
 }
 
-module.exports = { createSqliteRepository, applyFiltersInMemory };
+module.exports = {
+  createSqliteRepository,
+  applyFiltersInMemory,
+  computeStats,
+  buildFilterOptions,
+  paginateRows,
+  normalizeEstadoEntrega,
+};
