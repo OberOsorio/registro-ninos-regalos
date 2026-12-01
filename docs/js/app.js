@@ -1025,15 +1025,72 @@
   }
 
   // ==========================================================================
-  // Carga de datos desde Google Sheets (via backend)
+  // Carga de datos y actualización silenciosa en vivo desde Google Sheets
   // ==========================================================================
-  async function loadRegistros() {
+  const LIVE_SYNC_INTERVAL_MS = 10000;
+  let liveSyncTimer = null;
+  let liveSyncInFlight = false;
+  let lastRenderSignature = '';
+
+  function buildRenderSignature(data) {
+    const s = data && data.stats ? data.stats : {};
+    const p = data && data.pagination ? data.pagination : {};
+    const rows = (data && data.registros) || [];
+    const rowsKey = rows
+      .map((r) =>
+        [
+          r.id,
+          r.numero_documento,
+          r.nombre_nino,
+          r.edad,
+          r.sexo,
+          r.municipio,
+          r.barrio_vereda,
+          r.nombre_acudiente,
+          r.telefono,
+          r.estado_entrega,
+          r.fecha_entrega,
+          r.responsable_entrega,
+        ].join('|')
+      )
+      .join('~');
+    return `${s.total}|${s.de0a5}|${s.de6a12}|${s.pendientes}|${s.entregados}|${p.page}|${p.pageSize}|${p.totalItems}|${rowsKey}`;
+  }
+
+  function stopLiveSync() {
+    if (liveSyncTimer) {
+      clearInterval(liveSyncTimer);
+      liveSyncTimer = null;
+    }
+  }
+
+  function startLiveSync() {
+    stopLiveSync();
+    liveSyncTimer = window.setInterval(() => {
+      if (!state.session || document.hidden || liveSyncInFlight) return;
+      loadRegistros({ silent: true, forceRefresh: true });
+    }, LIVE_SYNC_INTERVAL_MS);
+  }
+
+  async function loadRegistros({ silent = false, forceRefresh = false } = {}) {
+    if (silent && (!state.session || liveSyncInFlight)) return;
+    if (silent) liveSyncInFlight = true;
+
     try {
       const data = await api.listNinos({
         ...state.filters,
         page: state.pagination.page,
         pageSize: state.pagination.pageSize,
+        ...(forceRefresh ? { forceRefresh: true } : {}),
       });
+
+      if (silent && !state.session) return;
+
+      const nextSig = buildRenderSignature(data);
+      if (silent && nextSig === lastRenderSignature) {
+        return;
+      }
+      lastRenderSignature = nextSig;
 
       renderStats(data.stats);
       renderFilterOptions(data.filterOptions);
@@ -1047,10 +1104,15 @@
       syncClearFiltersButton();
     } catch (err) {
       if (err.status === 401) {
+        stopLiveSync();
         showAuthScreen();
         return;
       }
-      showToast(err.message || 'Error al cargar los registros desde Google Sheets.', 'error');
+      if (!silent) {
+        showToast(err.message || 'Error al cargar los registros desde Google Sheets.', 'error');
+      }
+    } finally {
+      if (silent) liveSyncInFlight = false;
     }
   }
 
@@ -1304,6 +1366,8 @@
   // Vistas Auth / App
   // ==========================================================================
   function showAuthScreen() {
+    stopLiveSync();
+    lastRenderSignature = '';
     state.session = null;
     els.appView.classList.add('hidden');
     els.btnLogout.classList.add('hidden');
@@ -1330,8 +1394,15 @@
     els.dbProviderText.textContent = `Sesión: ${sessionData.user} · ${providerLabel}`;
     els.registroSection.classList.add('hidden');
 
-    await loadRegistros();
+    await loadRegistros({ forceRefresh: true });
+    startLiveSync();
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.session) {
+      loadRegistros({ silent: true, forceRefresh: true });
+    }
+  });
 
   // ==========================================================================
   // Eventos
