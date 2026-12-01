@@ -2490,9 +2490,19 @@ body.christmas-fx-off .gold-star {
 /* ============================================================================
    Selector organizado de Barrio, Corregimiento o Vereda (BarrioPicker)
    ============================================================================ */
+.form-group.has-open-popover {
+  position: relative;
+  z-index: 200;
+}
+
 .bp-root {
   position: relative;
+  z-index: 1;
   width: 100%;
+}
+
+.bp-root.is-open {
+  z-index: 210;
 }
 
 .bp-trigger {
@@ -2973,7 +2983,12 @@ body.christmas-fx-off .gold-star {
 
 .dp-root {
   position: relative;
+  z-index: 1;
   width: 100%;
+}
+
+.dp-root.is-open {
+  z-index: 210;
 }
 
 .dp-trigger {

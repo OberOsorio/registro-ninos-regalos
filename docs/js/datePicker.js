@@ -425,6 +425,9 @@
         mode = 'years'; // 1-tap birth year selection first when empty!
       }
       panel.classList.remove('hidden');
+      root.classList.add('is-open');
+      const formGroup = root.closest('.form-group');
+      if (formGroup) formGroup.classList.add('has-open-popover');
       trigger.classList.add('is-open');
       trigger.setAttribute('aria-expanded', 'true');
       render();
@@ -434,6 +437,9 @@
       if (!isOpen) return;
       isOpen = false;
       panel.classList.add('hidden');
+      root.classList.remove('is-open');
+      const formGroup = root.closest('.form-group');
+      if (formGroup) formGroup.classList.remove('has-open-popover');
       trigger.classList.remove('is-open');
       trigger.setAttribute('aria-expanded', 'false');
     }
