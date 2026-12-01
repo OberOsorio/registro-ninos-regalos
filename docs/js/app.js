@@ -283,17 +283,8 @@
   }
 
   function populateDepartamentos() {
-    els.departamento.innerHTML = '<option value="">Seleccione un departamento...</option>';
-    for (const item of state.ubicaciones) {
-      const opt = document.createElement('option');
-      opt.value = item.departamento;
-      opt.textContent = item.departamento;
-      els.departamento.appendChild(opt);
-    }
-    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
-      els.departamento.value = DEFAULT_DEPARTAMENTO;
-      populateMunicipios(DEFAULT_DEPARTAMENTO);
-    }
+    els.departamento.value = DEFAULT_DEPARTAMENTO;
+    populateMunicipios(DEFAULT_DEPARTAMENTO);
   }
 
   function populateMunicipios(departamento, selectedMunicipio = '') {
@@ -304,7 +295,7 @@
       els.municipio.disabled = true;
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = 'Primero seleccione un departamento...';
+      placeholder.textContent = 'Seleccione un municipio...';
       els.municipio.appendChild(placeholder);
       return;
     }
@@ -396,7 +387,7 @@
     const seq = ++barriosSeq;
     try {
       const { barrios } = await api.listBarrios({
-        departamento: els.departamento.value,
+        departamento: DEFAULT_DEPARTAMENTO,
         municipio: els.municipio.value,
       });
       if (seq !== barriosSeq) return;
@@ -505,7 +496,7 @@
       fecha_nacimiento: fechaNacimiento,
       edad: edadVal,
       sexo: els.sexo.value.trim(),
-      departamento: els.departamento.value.trim(),
+      departamento: DEFAULT_DEPARTAMENTO,
       municipio: els.municipio.value.trim(),
       barrio_vereda: getBarrioValue(),
       nombre_acudiente: els.nombreAcudiente.value.trim(),
@@ -545,12 +536,8 @@
   function resetForm(exitEditMode = true) {
     clearFormErrors();
     els.ninoForm.reset();
-    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
-      els.departamento.value = DEFAULT_DEPARTAMENTO;
-      populateMunicipios(DEFAULT_DEPARTAMENTO);
-    } else {
-      populateMunicipios('');
-    }
+    els.departamento.value = DEFAULT_DEPARTAMENTO;
+    populateMunicipios(DEFAULT_DEPARTAMENTO);
     if (exitEditMode) {
       state.editingId = null;
       els.editingId.value = '';
@@ -572,8 +559,8 @@
     els.fechaNacimiento.value = record.fecha_nacimiento || '';
     els.edad.value = String(record.edad);
     els.sexo.value = record.sexo;
-    els.departamento.value = record.departamento;
-    populateMunicipios(record.departamento, record.municipio);
+    els.departamento.value = DEFAULT_DEPARTAMENTO;
+    populateMunicipios(DEFAULT_DEPARTAMENTO, record.municipio);
 
     await refreshApplicableBarrios(record.barrio_vereda);
     if (state.useBarrioDropdown && state.barriosConfig.some((b) => b.nombre === record.barrio_vereda)) {
@@ -1163,7 +1150,7 @@
     els.barriosModalError.classList.add('hidden');
     els.barrioNewNombre.value = '';
 
-    const depto = els.departamento.value;
+    const depto = DEFAULT_DEPARTAMENTO;
     const muni = els.municipio.value;
     if (depto && muni) {
       els.barrioScopeCurrent.disabled = false;
@@ -1331,11 +1318,6 @@
   });
 
   // Formulario eventos
-  els.departamento.addEventListener('change', () => {
-    populateMunicipios(els.departamento.value);
-    refreshApplicableBarrios('');
-  });
-
   els.municipio.addEventListener('change', () => {
     refreshApplicableBarrios('');
   });
@@ -1371,7 +1353,7 @@
     try {
       const res = await api.createBarrio({
         nombre,
-        departamento: useCurrentScope ? els.departamento.value : '',
+        departamento: useCurrentScope ? DEFAULT_DEPARTAMENTO : '',
         municipio: useCurrentScope ? els.municipio.value : '',
       });
       els.barrioNewNombre.value = '';

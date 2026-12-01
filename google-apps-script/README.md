@@ -1,6 +1,6 @@
 # Conexión con Google Sheets mediante Google Apps Script (16 Columnas)
 
-Esta guía conecta directamente tu página publicada en **GitHub Pages** (`https://registro-de-regalos-navideno.github.io/`) con tu hoja privada de Google Sheets, **100 % gratis y sin necesidad de servidores externos**:
+Esta guía conecta directamente tu página publicada en **GitHub Pages** (`https://rnvidad.github.io/regalos/`) con tu hoja privada de Google Sheets, **100 % gratis y sin necesidad de servidores externos**:
 
 - **Hoja destino fija**: `1w58cA0K4oiuaszXyHxvrT7kjfKRYcVI9xPJvN5IQ09Q`
 - **Pestaña principal**: `REGISTRO_NAVIDAD` (16 columnas, no destructivo)

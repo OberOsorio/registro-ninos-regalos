@@ -2,7 +2,7 @@
 
 > *Una Navidad llena de alegría, ilusión y regalos para nuestros niños.*
 
-🌐 **Frontend publicado:** https://registro-de-regalos-navideno.github.io/
+🌐 **Frontend publicado:** https://rnvidad.github.io/regalos/
 
 Aplicación web Full Stack responsive en Node.js + Express conectada directamente a **Google Sheets (`REGISTRO_NAVIDAD`)**, diseñada para registrar niños y controlar la entrega de regalos navideños de manera sencilla, rápida y segura.
 

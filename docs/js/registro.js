@@ -76,17 +76,8 @@
   }
 
   function populateDepartamentos() {
-    els.departamento.innerHTML = '<option value="">Seleccione un departamento...</option>';
-    for (const item of state.ubicaciones) {
-      const opt = document.createElement('option');
-      opt.value = item.departamento;
-      opt.textContent = item.departamento;
-      els.departamento.appendChild(opt);
-    }
-    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
-      els.departamento.value = DEFAULT_DEPARTAMENTO;
-      populateMunicipios(DEFAULT_DEPARTAMENTO);
-    }
+    els.departamento.value = DEFAULT_DEPARTAMENTO;
+    populateMunicipios(DEFAULT_DEPARTAMENTO);
   }
 
   function populateMunicipios(departamento) {
@@ -96,7 +87,7 @@
       els.municipio.disabled = true;
       const ph = document.createElement('option');
       ph.value = '';
-      ph.textContent = 'Primero seleccione un departamento...';
+      ph.textContent = 'Seleccione un municipio...';
       els.municipio.appendChild(ph);
       return;
     }
@@ -173,7 +164,7 @@
     const seq = ++barriosReqSeq;
     try {
       const { barrios } = await api.listBarrios({
-        departamento: els.departamento.value,
+        departamento: DEFAULT_DEPARTAMENTO,
         municipio: els.municipio.value,
       });
       if (seq !== barriosReqSeq) return;
@@ -277,7 +268,7 @@
       fecha_nacimiento: fechaNacimiento,
       edad: edadVal,
       sexo: els.sexo.value.trim(),
-      departamento: els.departamento.value.trim(),
+      departamento: DEFAULT_DEPARTAMENTO,
       municipio: els.municipio.value.trim(),
       barrio_vereda: getBarrioValue(),
       nombre_acudiente: els.nombreAcudiente.value.trim(),
@@ -321,12 +312,8 @@
   function resetForm() {
     clearErrors();
     els.ninoForm.reset();
-    if (state.ubicaciones.some((u) => u.departamento === DEFAULT_DEPARTAMENTO)) {
-      els.departamento.value = DEFAULT_DEPARTAMENTO;
-      populateMunicipios(DEFAULT_DEPARTAMENTO);
-    } else {
-      populateMunicipios('');
-    }
+    els.departamento.value = DEFAULT_DEPARTAMENTO;
+    populateMunicipios(DEFAULT_DEPARTAMENTO);
     refreshBarrios();
   }
 
@@ -335,11 +322,6 @@
     if (!window.SnowController) return;
     const on = window.SnowController.toggle();
     els.btnToggleSnow.setAttribute('aria-pressed', String(on));
-  });
-
-  els.departamento.addEventListener('change', () => {
-    populateMunicipios(els.departamento.value);
-    refreshBarrios();
   });
 
   els.municipio.addEventListener('change', () => {
